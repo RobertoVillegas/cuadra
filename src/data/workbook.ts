@@ -1,0 +1,120 @@
+import type { Group } from "./invoice.ts";
+import type { Line, Report } from "./summary.ts";
+import { GROUP_NAME, GROUP_SHORT, PARTNER_NAME, PARTNERS_NAME, PROBLEM_NAME } from "./words.ts";
+import type { Cell, Column, Sheet } from "./xlsx.ts";
+
+const text = (title: string, width = 14): Column => ({ title, width, type: "text" });
+const money = (title: string): Column => ({ title, width: 15, type: "money" });
+const count = (title: string): Column => ({ title, width: 10, type: "integer" });
+
+const LINE = [
+  money("Subtotal"),
+  money("Descuento"),
+  money("IVA"),
+  money("IEPS"),
+  money("Otros"),
+  money("Retenciones"),
+  money("Total"),
+  money("Diferencia"),
+];
+const line = (l: Line): Cell[] => [l.subtotal, l.discount, l.vat, l.ieps, l.other, l.held, l.total, l.gap].map((cents) => cents / 100);
+
+const ROWS: Group[] = ["pue", "ppd", "noMethod", "credit"];
+
+/** El libro de Excel con lo mismo que se ve en pantalla. Importes en pesos. */
+export function workbook({ filter, invoices, ledger, partners, review }: Report): Sheet[] {
+  const { direction } = filter;
+  const partner = PARTNER_NAME[direction];
+  const counterpart = (v: { issuer: string; issuerName: string; receiver: string; receiverName: string }): [string, string] =>
+    direction === "received" ? [v.issuer, v.issuerName] : [v.receiver, v.receiverName];
+  const blank: Cell[] = Array.from({ length: LINE.length }, () => null);
+  const NET = "Facturas menos notas de crédito";
+  const summary: Cell[][] = ROWS.flatMap((g) =>
+    ledger.lines[g] ? [[GROUP_NAME[g], ledger.lines[g].count, ...line(ledger.lines[g])]] : [],
+  );
+  summary.push([NET, ledger.net.count, ...line(ledger.net)]);
+  if (ledger.lines.payroll) summary.push([GROUP_NAME.payroll, ledger.lines.payroll.count, ...line(ledger.lines.payroll)]);
+  if (ledger.payments.count) {
+    const row: Cell[] = [GROUP_NAME.payment, ledger.payments.count, ...blank];
+    row[4] = ledger.payments.vat / 100;
+    row[8] = ledger.payments.paid / 100;
+    summary.push(row);
+  }
+  if (ledger.transfers) summary.push([GROUP_NAME.transfer, ledger.transfers, ...blank]);
+
+  return [
+    { name: "Resumen", columns: [text("Concepto", 34), count("CFDI"), ...LINE], rows: summary, bold: (row) => row[0] === NET },
+    {
+      name: PARTNERS_NAME[direction],
+      columns: [text("RFC", 16), text(partner, 44), count("CFDI"), ...LINE],
+      rows: partners.map((p) => [p.rfc, p.name, p.count, ...line(p)]),
+    },
+    {
+      name: "Facturas",
+      columns: [
+        { title: "Fecha", width: 12, type: "date" },
+        text("Folio"),
+        text(`RFC ${partner.toLowerCase()}`, 16),
+        text(partner, 44),
+        text("Tipo", 15),
+        text("Uso", 8),
+        text("Forma de pago", 14),
+        money("Subtotal"),
+        money("Descuento"),
+        money("IVA"),
+        money("IEPS"),
+        money("Otros"),
+        money("ISR retenido"),
+        money("IVA retenido"),
+        money("Otras retenciones"),
+        money("Total"),
+        money("Pagado (complemento)"),
+        text("Moneda", 9),
+        { title: "Tipo de cambio", width: 14, type: "rate" },
+        text("UUID", 40),
+        text("Por revisar", 60),
+        text("Archivo", 44),
+      ],
+      rows: (function* () {
+        for (const v of invoices) {
+          yield [
+            v.date,
+            v.folio,
+            ...counterpart(v),
+            GROUP_SHORT[v.group],
+            v.use,
+            v.form,
+            ...[v.subtotal, v.discount, v.vat, v.ieps, v.other, v.heldIsr, v.heldVat, v.heldOther, v.total].map((cents) => cents / 100),
+            v.group === "payment" ? v.paid / 100 : null,
+            v.currency === "XXX" ? "" : v.currency,
+            v.currency === "XXX" ? null : v.rate || null,
+            v.uuid,
+            v.problems.map((p) => p.detail).join(". "),
+            v.file,
+          ];
+        }
+      })(),
+    },
+    {
+      name: "Por revisar",
+      columns: [
+        text("Motivo", 26),
+        text("Detalle", 80),
+        money("Diferencia"),
+        { title: "Fecha", width: 12, type: "date" },
+        text("Folio"),
+        text(`RFC ${partner.toLowerCase()}`, 16),
+        text(partner, 44),
+        text("UUID", 40),
+        text("Archivo", 44),
+      ],
+      rows: review.map(({ problem, invoice, file, gap }) => [
+        PROBLEM_NAME[problem.kind],
+        problem.detail,
+        gap ? gap / 100 : null,
+        ...(invoice ? [invoice.date, invoice.folio, ...counterpart(invoice), invoice.uuid] : ["", "", "", "", ""]),
+        file,
+      ]),
+    },
+  ];
+}

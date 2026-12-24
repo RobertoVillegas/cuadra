@@ -23,7 +23,7 @@ const fixed = (cents: number) => (cents / 100).toFixed(2);
 export type SampleFile = { name: string; xml: string };
 
 /** `count` facturas de un año, siempre las mismas para el mismo `seed`. Trae a propósito unas con problemas. */
-export function sampleFiles(count: number, year = 2026, seed = 7): SampleFile[] {
+export function sampleFiles(count: number, year = 2025, seed = 7): SampleFile[] {
   let state = seed;
   const random = () => {
     state = (Math.imul(state, 1103515245) + 12345) >>> 0;
