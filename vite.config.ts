@@ -19,6 +19,9 @@ const HEADERS = {
   "Referrer-Policy": "no-referrer",
 };
 
+// `no-transform` evita que Cloudflare agregue su script de analítica a la página.
+const PAGE = "/\n  Cache-Control: public, max-age=0, must-revalidate, no-transform";
+
 /** La política va en el HTML y en `_headers`: el worker no hereda la del HTML, necesita la del servidor. */
 const policy = (): Plugin => ({
   name: "cuadra-policy",
@@ -28,7 +31,11 @@ const policy = (): Plugin => ({
   ],
   generateBundle() {
     const lines = Object.entries(HEADERS).map(([name, value]) => `  ${name}: ${value}`);
-    this.emitFile({ type: "asset", fileName: "_headers", source: `/*\n${lines.join("\n")}\n` });
+    this.emitFile({
+      type: "asset",
+      fileName: "_headers",
+      source: `/*\n${lines.join("\n")}\n${PAGE}\n/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n`,
+    });
   },
 });
 

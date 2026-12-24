@@ -2,6 +2,8 @@
 .blood/
 node_modules/
 dist/
+.wrangler/
+.cloudflare/
 test-results/
 playwright-report/
 

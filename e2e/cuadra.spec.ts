@@ -93,7 +93,9 @@ test("el navegador bloquea cualquier envío a otro sitio", async ({ page, reques
   );
   expect(sent).toBe(false);
   const headers = await request.get("/_headers");
-  expect(await headers.text()).toContain("connect-src 'self'");
+  const text = await headers.text();
+  expect(text).toContain("connect-src 'self'");
+  expect(text).toContain("no-transform");
 });
 
 test("en un teléfono nada se sale de la pantalla", async ({ page }) => {
