@@ -1,0 +1,9 @@
+Package {
+    name: "cuadra"
+    version: "0.1.0"
+    entry: "cuadra.root"
+    toolchain: "0.0.21"
+    deps: [Dep { name: "xml", source: .Blood, caps: [] }]
+    caps: []
+    ffi: Ffi { symbols: ["cuadra_*"] }
+}

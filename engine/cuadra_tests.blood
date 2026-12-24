@@ -1,0 +1,114 @@
+namespace cuadra
+
+const FACTURA: str = """
+<?xml version="1.0" encoding="UTF-8"?>
+<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" Version="4.0" Serie="A" Folio="7" Fecha="2026-12-01T10:00:00" SubTotal="1000.00" Descuento="100.00" Moneda="MXN" Total="1031.00" TipoDeComprobante="I" MetodoPago="PUE" FormaPago="03">
+<cfdi:Emisor Rfc="AAA010101AAA" Nombre="CAF&#201; &amp; T&#xE9;"/>
+<cfdi:Receptor Rfc="BBB010101BBB" Nombre='"EL" CLIENTE' UsoCFDI="G03"/>
+<cfdi:Conceptos>
+<cfdi:Concepto Importe="600.005" Descuento="100"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Impuesto="002" Importe="80"/></cfdi:Traslados></cfdi:Impuestos><cfdi:Parte Importe="5"/></cfdi:Concepto>
+<cfdi:Concepto Importe="399.995"/>
+</cfdi:Conceptos>
+<cfdi:Impuestos TotalImpuestosTrasladados="194"><cfdi:Retenciones><cfdi:Retencion Impuesto="001" Importe="90"/></cfdi:Retenciones><cfdi:Traslados><cfdi:Traslado Impuesto="002" Importe="144"/><cfdi:Traslado Impuesto="003" Importe="50"/></cfdi:Traslados></cfdi:Impuestos>
+<cfdi:Complemento><implocal:ImpuestosLocales TotaldeRetenciones="0" TotaldeTraslados="27"/><tfd:TimbreFiscalDigital UUID="abcdef01-0000-4000-8000-000000000001"/></cfdi:Complemento>
+<cfdi:Addenda><Comprobante Total="9"/><Emisor Rfc="MALO"/><TimbreFiscalDigital UUID="MALO"/></cfdi:Addenda>
+</cfdi:Comprobante>
+"""
+
+fn of(s: str) -> Doc { read_or_broken(std.bytes.of_str(s)) }
+
+test "importes a millonesimas" {
+    assert micros(b"116.58") == .Some(116_580_000)
+    assert micros(b"-0.5") == .Some(-500_000)
+    assert micros(b"7") == .Some(7_000_000)
+    assert micros(b"0.1234567") == .Some(123_456)
+    assert micros(b"99999999999.999999") == .Some(99_999_999_999_999_999)
+    assert micros(b"000000000000001") == .Some(1_000_000)
+    assert micros(b"100000000000") == .None
+    assert micros(b"1,000.00") == .None
+    assert micros(b"") == .None
+    assert micros(b"1.2.3") == .None
+}
+
+test "una factura completa" {
+    let d = of(FACTURA)
+    assert d.status == OK
+    assert d.subtotal == 1_000_000_000 && d.descuento == 100_000_000 && d.total == 1_031_000_000
+    assert d.conceptos == 1_000_000_000 && d.desc_conceptos == 100_000_000 && d.n_conceptos == 2
+    assert d.iva == 144_000_000 && d.ieps == 50_000_000 && d.ret_isr == 90_000_000
+    assert d.locales == 27_000_000
+    assert d.uuid == "ABCDEF01-0000-4000-8000-000000000001"
+    assert d.emisor == "AAA010101AAA" && d.emisor_nombre == "CAFÉ & Té"
+    assert d.receptor_nombre == "\"EL\" CLIENTE"
+}
+
+test "los nodos de nomina y los pagos no se confunden con la factura" {
+    let nomina = of("""
+<c:Comprobante Version="4.0" TipoDeComprobante="N"><c:Emisor Rfc="AAA"/><c:Receptor Rfc="BBB"/><c:Complemento><n:Nomina><n:Emisor Rfc="CCC"/><n:Receptor Rfc="DDD"/></n:Nomina></c:Complemento></c:Comprobante>
+""")
+    assert nomina.emisor == "AAA" && nomina.receptor == "BBB"
+    let v2 = of("""
+<c:Comprobante Version="4.0"><c:Complemento><p:Pagos><p:Totales MontoTotalPagos="116" TotalTrasladosImpuestoIVA16="16"/><p:Pago Monto="116"/></p:Pagos></c:Complemento></c:Comprobante>
+""")
+    assert v2.pagado == 116_000_000 && v2.pago_iva == 16_000_000
+    let v1 = of("""
+<c:Comprobante Version="3.3"><c:Complemento><p:Pagos><p:Pago Monto="10" TipoCambioP="20"/><p:Pago Monto="5"/></p:Pagos></c:Complemento></c:Comprobante>
+""")
+    assert v1.pagado == 205_000_000
+}
+
+test "lo que no se puede leer se dice" {
+    assert of("<retenciones:Retenciones Version=\"2.0\"/>").status == NOT_CFDI
+    assert of("<Comprobante version=\"3.2\"/>").status == OLD_VERSION
+    assert of("<Comprobante Version=\"4.0\" Total=\"mil\"/>").status == BAD_AMOUNT
+    assert of("<Comprobante Version=\"4.0\"><Emisor/>").status == BROKEN_XML
+    assert of("<Comprobante Version=\"4.0\"/><Comprobante/>").status == BROKEN_XML
+    assert of("<Comprobante Version=4.0/>").status == BROKEN_XML
+    assert of("hola").status == BROKEN_XML
+    assert of("").status == BROKEN_XML
+}
+
+fn pack(mut out: std.bytes.Bytes, method: u32, crc: u32, size: u64, stored: [u8]) {
+    out.push_u32_le(method)
+    out.push_u32_le(crc)
+    out.push_u32_le(size.to_u32())
+    out.push_u32_le(stored.len().to_u32())
+    out.push_bytes(stored)
+}
+
+test "un lote con deflate, sin comprimir y con danos" {
+    let xml_bytes = std.bytes.of_str(FACTURA)
+    let crc = std.hash.crc32(xml_bytes)
+    let small = std.compress.deflate.deflate(xml_bytes)
+    let data = std.bytes.Bytes.new()
+    pack(mut data, 8, crc, xml_bytes.len(), small)
+    pack(mut data, 0, crc, xml_bytes.len(), xml_bytes)
+    pack(mut data, 255, 0, 0, xml_bytes)
+    pack(mut data, 8, crc + 1, xml_bytes.len(), small)
+    pack(mut data, 8, crc, xml_bytes.len() - 1, small)
+    pack(mut data, 99, crc, xml_bytes.len(), small)
+    data.push_byte(1)
+    let nums: Vec<f64> = []
+    for _ in 0..NUMS * 8 { nums.push(-1.0) }
+    let strings = std.bytes.Bytes.new()
+    assert batch(data.view_of(), mut strings, mut nums) == 6
+    let want: [u64; 6] = [OK, OK, OK, BAD_ZIP, BAD_ZIP, BAD_ZIP]
+    for i in 0..6 { assert nums[i * NUMS] == want[i].to_f64() }
+    assert nums[NUMS + 3] == 1_031_000_000.0
+}
+
+test "un archivo cortado nunca truena ni pasa por bueno" (seed: u64, mut random: std.Tape) {
+    let b = std.bytes.of_str(FACTURA)
+    let end = FACTURA.trim().len()
+    let cut = random.pick(end)
+    assert read_or_broken(b[0..cut]).status != OK
+}
+
+test "bytes al azar en medio del XML no truenan" (seed: u64, mut random: std.Tape) {
+    let b = std.bytes.of_str(FACTURA)
+    for _ in 0..random.pick(6) + 1 {
+        let at = random.pick(b.len())
+        b[at] = random.pick(256).to_u8()
+    }
+    assert read_or_broken(b).status <= BAD_AMOUNT
+}

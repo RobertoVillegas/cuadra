@@ -1,0 +1,12 @@
+[tools]
+bun = "1.4.5"
+node = "24.22.3"
+
+[tasks.bootstrap]
+run = "bun install --frozen-lockfile"
+
+[tasks.dev]
+run = "bun run dev"
+
+[tasks.verify]
+run = "bun run verify"

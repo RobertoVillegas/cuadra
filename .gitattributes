@@ -1,0 +1,2 @@
+*.wasm binary
+*.blood linguist-language=Rust

@@ -1,0 +1,11 @@
+.DS_Store
+.blood/
+node_modules/
+dist/
+test-results/
+playwright-report/
+
+# Facturas reales: nunca al repo
+*.xml
+*.zip
+*.xlsx

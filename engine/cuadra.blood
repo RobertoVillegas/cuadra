@@ -1,0 +1,391 @@
+/// Lee lotes de CFDI 3.3 y 4.0 y saca una fila por archivo.
+///
+/// El lector de respaldo en TypeScript (pendiente) hará lo mismo, y las pruebas
+/// compararán los dos.
+///
+/// Entrada, repetida por archivo, en little endian:
+///     u32 método (0 sin comprimir, 8 deflate, 255 archivo suelto sin CRC)
+///     u32 CRC-32, u32 tamaño original, u32 tamaño guardado, bytes
+/// Salida: textos separados por US (0x1F) y filas por RS (0x1E), que un XML no puede traer,
+/// y `NUMS` números f64 por fila. Los importes van en millonésimas.
+namespace cuadra
+
+const HEADER: u64 = 16
+pub const NUMS: u64 = 19
+
+// Estado de cada archivo (columna 0).
+const OK: u64 = 0
+const NOT_CFDI: u64 = 1
+const OLD_VERSION: u64 = 2
+const BROKEN_XML: u64 = 3
+const BAD_AMOUNT: u64 = 4
+const BAD_ZIP: u64 = 5
+
+/// Hijo directo de `Comprobante` en el que va la lectura. `Emisor` o `Concepto` también existen
+/// dentro de los complementos y de la addenda, y ahí significan otra cosa.
+@derive(Copy, Eq)
+enum Section {
+    Head
+    Items
+    Taxes
+    Extra
+    Other
+}
+
+pub struct Doc {
+    status: u64 = OK
+    version: str = ""
+    uuid: str = ""
+    fecha: str = ""
+    serie: str = ""
+    folio: str = ""
+    tipo: str = ""
+    metodo: str = ""
+    forma: str = ""
+    moneda: str = ""
+    emisor: str = ""
+    emisor_nombre: str = ""
+    receptor: str = ""
+    receptor_nombre: str = ""
+    uso: str = ""
+    subtotal: i64 = 0
+    descuento: i64 = 0
+    total: i64 = 0
+    cambio: i64 = 0
+    iva: i64 = 0
+    ieps: i64 = 0
+    otros: i64 = 0
+    ret_isr: i64 = 0
+    ret_iva: i64 = 0
+    ret_ieps: i64 = 0
+    locales: i64 = 0
+    ret_locales: i64 = 0
+    cargos: i64 = 0
+    conceptos: i64 = 0
+    desc_conceptos: i64 = 0
+    n_conceptos: u64 = 0
+    pagado: i64 = 0
+    pago_iva: i64 = 0
+    pago_totales: bool = false
+    bad: bool = false
+}
+
+/// "1234.5" a 1_234_500_000. Más de 11 enteros o algo que no sea número da `.None`.
+pub fn micros(b: [u8]) -> Option<i64> {
+    let n: i64 = 0
+    let whole: u64 = 0
+    let frac: u64 = 0
+    let digits: u64 = 0
+    let dot = false
+    let neg = false
+    for i in 0..b.len() {
+        let c = b[i]
+        if c >= '0' && c <= '9' {
+            digits += 1
+            if !dot {
+                n = n * 10 + (c - '0').to_i64()
+                if n > 0 { whole += 1 }
+                if whole > 11 { return .None }
+            } else if frac < 6 {
+                n = n * 10 + (c - '0').to_i64()
+                frac += 1
+            }
+        } else if c == '.' && !dot {
+            dot = true
+        } else if c == '-' && i == 0 {
+            neg = true
+        } else {
+            return .None
+        }
+    }
+    if digits == 0 { return .None }
+    while frac < 6 {
+        n *= 10
+        frac += 1
+    }
+    .Some(if neg { -n } else { n })
+}
+
+fn Doc.amount(mut d: Doc, b: [u8]) -> i64 {
+    if micros(b) is .Some(n) { return n }
+    d.bad = true
+    0
+}
+
+/// Texto con entidades resueltas, sin espacios a los lados y de a lo más `max` bytes.
+fn text(raw: [u8], max: u64) -> str {
+    let s = xml.decode(raw)
+    let t = s.trim()
+    if t.len() <= max { return t }
+    t[0..t.floor_char_boundary(max)].clone()
+}
+
+fn upper(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let b: [u8] = s
+    for c in b { out.push_byte(if c >= 'a' && c <= 'z' { c - 32 } else { c }) }
+    out.to_str() ?? ""
+}
+
+fn head(mut d: Doc, name: [u8], v: [u8]) {
+    if name == b"Version" { d.version = text(v, 8) }
+    else if name == b"Serie" { d.serie = text(v, 100) }
+    else if name == b"Folio" { d.folio = text(v, 160) }
+    else if name == b"Fecha" { d.fecha = text(v, 32) }
+    else if name == b"TipoDeComprobante" { d.tipo = text(v, 8) }
+    else if name == b"MetodoPago" { d.metodo = text(v, 8) }
+    else if name == b"FormaPago" { d.forma = text(v, 8) }
+    else if name == b"Moneda" { d.moneda = text(v, 8) }
+    else if name == b"SubTotal" { d.subtotal = d.amount(v) }
+    else if name == b"Descuento" { d.descuento = d.amount(v) }
+    else if name == b"Total" { d.total = d.amount(v) }
+    else if name == b"TipoCambio" { d.cambio = d.amount(v) }
+}
+
+fn party(mut d: Doc, tag: [u8], name: [u8], v: [u8]) {
+    if tag == b"Emisor" {
+        if name == b"Rfc" { d.emisor = text(v, 40) }
+        else if name == b"Nombre" { d.emisor_nombre = text(v, 1200) }
+    } else if tag == b"Receptor" {
+        if name == b"Rfc" { d.receptor = text(v, 40) }
+        else if name == b"Nombre" { d.receptor_nombre = text(v, 1200) }
+        else if name == b"UsoCFDI" { d.uso = text(v, 8) }
+    }
+}
+
+fn item(mut d: Doc, name: [u8], v: [u8]) {
+    if name == b"Importe" { d.conceptos = d.conceptos.saturating_add(d.amount(v)) }
+    else if name == b"Descuento" { d.desc_conceptos = d.desc_conceptos.saturating_add(d.amount(v)) }
+}
+
+/// Traslado o retención del comprobante: 001 es ISR, 002 IVA y 003 IEPS.
+fn tax(mut d: Doc, tag: [u8], kind: [u8], n: i64) {
+    if tag == b"Traslado" {
+        if kind == b"002" { d.iva = d.iva.saturating_add(n) }
+        else if kind == b"003" { d.ieps = d.ieps.saturating_add(n) }
+        else { d.otros = d.otros.saturating_add(n) }
+    } else if tag == b"Retencion" {
+        if kind == b"001" { d.ret_isr = d.ret_isr.saturating_add(n) }
+        else if kind == b"002" { d.ret_iva = d.ret_iva.saturating_add(n) }
+        else { d.ret_ieps = d.ret_ieps.saturating_add(n) }
+    }
+}
+
+fn extra(mut d: Doc, tag: [u8], name: [u8], v: [u8]) {
+    if tag == b"TimbreFiscalDigital" {
+        if name == b"UUID" { d.uuid = upper(text(v, 64)) }
+    } else if tag == b"ImpuestosLocales" {
+        if name == b"TotaldeTraslados" { d.locales = d.locales.saturating_add(d.amount(v)) }
+        else if name == b"TotaldeRetenciones" { d.ret_locales = d.ret_locales.saturating_add(d.amount(v)) }
+    } else if tag == b"Aerolineas" {
+        if name == b"TUA" { d.cargos = d.cargos.saturating_add(d.amount(v)) }
+    } else if tag == b"OtrosCargos" {
+        if name == b"TotalCargos" { d.cargos = d.cargos.saturating_add(d.amount(v)) }
+    } else if tag == b"Totales" {
+        if name == b"MontoTotalPagos" {
+            d.pagado = d.amount(v)
+            d.pago_totales = true
+        } else if name == b"TotalTrasladosImpuestoIVA16" || name == b"TotalTrasladosImpuestoIVA8" {
+            d.pago_iva = d.pago_iva.saturating_add(d.amount(v))
+        }
+    }
+}
+
+/// Un `Pago`: el complemento 1.0 no trae `Totales`, así que se suma pago por pago en pesos.
+fn payment(mut d: Doc, amount: i64, rate: i64) {
+    if d.pago_totales { return }
+    let r: i64 = if rate == 0 { 1_000_000 } else { rate }
+    let pesos = amount.to_f64() * r.to_f64() / 1_000_000.0
+    if pesos.abs() < 1_000_000_000_000_000_000.0 { d.pagado = d.pagado.saturating_add(pesos.round().to_i64()) }
+}
+
+pub fn read(src: [u8]) -> Doc fails { xml.Error } {
+    let d = Doc {}
+    let s = xml.Scanner.new()
+    s.push(src)
+    s.finish()
+    let depth: u64 = 0
+    let roots: u64 = 0
+    let section = Section.Other
+    loop {
+        match s.next()? {
+            .Token { token } => {
+                if token.kind is .EndTag {
+                    if depth == 0 {
+                        d.status = BROKEN_XML
+                        return d
+                    }
+                    depth -= 1
+                    if depth == 1 { section = .Other }
+                } else if token.kind is .StartTag | .EmptyTag {
+                    let buf = s.buffer()
+                    let tag = token.local(buf)
+                    depth += 1
+                    if depth == 1 {
+                        roots += 1
+                        if tag != b"Comprobante" {
+                            d.status = NOT_CFDI
+                            return d
+                        }
+                    } else if depth == 2 {
+                        section = if tag == b"Emisor" || tag == b"Receptor" { Section.Head }
+                            else if tag == b"Conceptos" { Section.Items }
+                            else if tag == b"Impuestos" { Section.Taxes }
+                            else if tag == b"Complemento" { Section.Extra }
+                            else { Section.Other }
+                    }
+                    let is_item = section == Section.Items && depth == 3 && tag == b"Concepto"
+                    if is_item { d.n_conceptos += 1 }
+                    let is_tax = section == Section.Taxes && depth == 4
+                    let is_payment = section == Section.Extra && depth == 4 && tag == b"Pago"
+                    if depth == 1 || is_item || is_tax || section == Section.Head && depth == 2 || section == Section.Extra && depth <= 4 {
+                        let kind: [u8] = buf[0..0]
+                        let sum: i64 = 0
+                        let rate: i64 = 0
+                        let attrs = token.attrs(buf)
+                        while attrs.next(buf) is .Some(a) {
+                            let name = buf[a.local_start..a.name_end]
+                            let v = buf[a.value_start..a.value_end]
+                            if depth == 1 { head(mut d, name, v) }
+                            else if section == Section.Head { party(mut d, tag, name, v) }
+                            else if is_item { item(mut d, name, v) }
+                            else if is_tax {
+                                if name == b"Impuesto" { kind = v }
+                                else if name == b"Importe" { sum = d.amount(v) }
+                            } else if is_payment {
+                                if name == b"Monto" { sum = d.amount(v) }
+                                else if name == b"TipoCambioP" { rate = d.amount(v) }
+                            } else { extra(mut d, tag, name, v) }
+                        }
+                        if is_tax { tax(mut d, tag, kind, sum) }
+                        else if is_payment { payment(mut d, sum, rate) }
+                    }
+                    if token.kind is .EmptyTag {
+                        depth -= 1
+                        if depth == 1 { section = .Other }
+                    }
+                }
+            }
+            .NeedMore | .Eof => break
+        }
+    }
+    d.status = if depth != 0 || roots != 1 { BROKEN_XML }
+        else if d.version != "4.0" && d.version != "3.3" { OLD_VERSION }
+        else if d.bad { BAD_AMOUNT }
+        else { OK }
+    d
+}
+
+/// Agrega un campo. US y RS no pueden venir en un XML bien formado, pero por si acaso.
+fn field(mut out: std.bytes.Bytes, s: str, last: bool) {
+    let b: [u8] = s
+    for c in b { out.push_byte(if c == 0x1e || c == 0x1f { ' ' } else { c }) }
+    out.push_byte(if last { 0x1e } else { 0x1f })
+}
+
+fn Doc.write(d: Doc, mut strings: std.bytes.Bytes, mut nums: [f64], row: u64) {
+    field(mut strings, d.version, false)
+    field(mut strings, d.uuid, false)
+    field(mut strings, d.fecha, false)
+    field(mut strings, d.serie, false)
+    field(mut strings, d.folio, false)
+    field(mut strings, d.tipo, false)
+    field(mut strings, d.metodo, false)
+    field(mut strings, d.forma, false)
+    field(mut strings, d.moneda, false)
+    field(mut strings, d.emisor, false)
+    field(mut strings, d.emisor_nombre, false)
+    field(mut strings, d.receptor, false)
+    field(mut strings, d.receptor_nombre, false)
+    field(mut strings, d.uso, true)
+    let at = row * NUMS
+    nums[at] = d.status.to_f64()
+    nums[at + 1] = d.subtotal.to_f64()
+    nums[at + 2] = d.descuento.to_f64()
+    nums[at + 3] = d.total.to_f64()
+    nums[at + 4] = d.cambio.to_f64()
+    nums[at + 5] = d.iva.to_f64()
+    nums[at + 6] = d.ieps.to_f64()
+    nums[at + 7] = d.otros.to_f64()
+    nums[at + 8] = d.ret_isr.to_f64()
+    nums[at + 9] = d.ret_iva.to_f64()
+    nums[at + 10] = d.ret_ieps.to_f64()
+    nums[at + 11] = d.locales.to_f64()
+    nums[at + 12] = d.ret_locales.to_f64()
+    nums[at + 13] = d.cargos.to_f64()
+    nums[at + 14] = d.conceptos.to_f64()
+    nums[at + 15] = d.desc_conceptos.to_f64()
+    nums[at + 16] = d.n_conceptos.to_f64()
+    nums[at + 17] = d.pagado.to_f64()
+    nums[at + 18] = d.pago_iva.to_f64()
+}
+
+fn u32_at(data: [u8], i: u64) -> u64 {
+    data[i].to_u64() | (data[i + 1].to_u64() << 8) | (data[i + 2].to_u64() << 16) | (data[i + 3].to_u64() << 24)
+}
+
+fn failed(status: u64) -> Doc { Doc { status } }
+
+fn read_or_broken(src: [u8]) -> Doc {
+    read(src) catch { _ => failed(BROKEN_XML) }
+}
+
+fn entry(stored: [u8], method: u64, crc: u64, size: u64, mut scratch: std.compress.deflate.InflateScratch, mut plain: Vec<u8>) -> Doc {
+    if method == 255 { return read_or_broken(stored) }
+    if method == 0 {
+        if std.hash.crc32(stored).to_u64() != crc { return failed(BAD_ZIP) }
+        return read_or_broken(stored)
+    }
+    if method != 8 { return failed(BAD_ZIP) }
+    plain.clear()
+    let opts = std.compress.deflate.Options { max_out: size, size_hint: size, ..std.compress.deflate.Options.default() }
+    let n: u64 = std.compress.deflate.inflate_with_scratch_into(stored, opts, mut scratch, mut plain) catch { _ => std.u64.MAX }
+    if n != size || std.hash.crc32(plain).to_u64() != crc { return failed(BAD_ZIP) }
+    read_or_broken(plain)
+}
+
+/// Regresa cuántos archivos leyó. `strings` recibe los textos.
+pub fn batch(data: [u8], mut strings: std.bytes.Bytes, mut nums: [f64]) -> u64 {
+    let scratch = std.compress.deflate.InflateScratch.new()
+    let plain: Vec<u8> = []
+    let at: u64 = 0
+    let row: u64 = 0
+    while at + HEADER <= data.len() && (row + 1) * NUMS <= nums.len() {
+        let size = u32_at(data, at + 12)
+        let from = at + HEADER
+        if size > data.len() - from { break }
+        let d = entry(data[from..from + size], u32_at(data, at), u32_at(data, at + 4), u32_at(data, at + 8), mut scratch, mut plain)
+        d.write(mut strings, mut nums, row)
+        row += 1
+        at = from + size
+    }
+    row
+}
+
+// ── Exports ───────────────────────────────────────────────────────────────────────────────────
+
+/// `out` recibe [archivos leídos, bytes de texto]. Si los textos no caben en `strings`, no se
+/// escriben, y quien llama compara `out[1]` con lo que reservó.
+@export("cuadra_read")
+pub fn cuadra_read(data: [u8], mut strings: [u8], mut nums: [f64], mut out: [f64]) {
+    let b = std.bytes.Bytes.new()
+    let rows = batch(data, mut b, mut nums)
+    out[0] = rows.to_f64()
+    out[1] = b.len().to_f64()
+    if b.len() > strings.len() { return }
+    let v = b.view_of()
+    for i in 0..v.len() { strings[i] = v[i] }
+}
+
+/// Ancla: sin alguien que la llame, el enlazador tiraría `cuadra_read`.
+@export("cuadra_root")
+pub fn root(flag: u32) -> u32 {
+    if flag == 7 {
+        let a: [u8; 1] = [0]
+        let b: [u8; 1] = [0]
+        let c: [f64; 1] = [0.0]
+        let d: [f64; 2] = [0.0; 2]
+        cuadra_read(a, mut b, mut c, mut d)
+    }
+    flag
+}
