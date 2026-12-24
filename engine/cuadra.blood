@@ -1,7 +1,7 @@
 /// Lee lotes de CFDI 3.3 y 4.0 y saca una fila por archivo.
 ///
-/// El lector de respaldo en TypeScript (pendiente) hará lo mismo, y las pruebas
-/// compararán los dos.
+/// `src/reader/fallback.ts` hace lo mismo en TypeScript: es el respaldo si el WASM falla, y las
+/// pruebas comparan los dos. Si cambias uno, cambia el otro.
 ///
 /// Entrada, repetida por archivo, en little endian:
 ///     u32 método (0 sin comprimir, 8 deflate, 255 archivo suelto sin CRC)
@@ -204,6 +204,8 @@ pub fn read(src: [u8]) -> Doc fails { xml.Error } {
     let s = xml.Scanner.new()
     s.push(src)
     s.finish()
+    // Dónde está el nombre de cada etiqueta abierta, para exigir que cierre la misma.
+    let open: Vec<(u64, u64)> = []
     let depth: u64 = 0
     let roots: u64 = 0
     let section = Section.Other
@@ -211,9 +213,10 @@ pub fn read(src: [u8]) -> Doc fails { xml.Error } {
         match s.next()? {
             .Token { token } => {
                 if token.kind is .EndTag {
-                    if depth == 0 {
-                        d.status = BROKEN_XML
-                        return d
+                    let (from, to) = open.pop() catch { _ => (0u64, 0u64) }
+                    let buf = s.buffer()
+                    if depth == 0 || buf[from..to] != buf[token.name_start..token.name_end] {
+                        return failed(BROKEN_XML)
                     }
                     depth -= 1
                     if depth == 1 { section = .Other }
@@ -263,14 +266,16 @@ pub fn read(src: [u8]) -> Doc fails { xml.Error } {
                     if token.kind is .EmptyTag {
                         depth -= 1
                         if depth == 1 { section = .Other }
+                    } else {
+                        open.push((token.name_start, token.name_end))
                     }
                 }
             }
             .NeedMore | .Eof => break
         }
     }
-    d.status = if depth != 0 || roots != 1 { BROKEN_XML }
-        else if d.version != "4.0" && d.version != "3.3" { OLD_VERSION }
+    if depth != 0 || roots != 1 { return failed(BROKEN_XML) }
+    d.status = if d.version != "4.0" && d.version != "3.3" { OLD_VERSION }
         else if d.bad { BAD_AMOUNT }
         else { OK }
     d

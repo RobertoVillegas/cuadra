@@ -1,0 +1,4 @@
+{
+  "printWidth": 140,
+  "ignorePatterns": ["dist/**", "bun.lock", "src/estilos/tokens.css", "src/estilos/base.css"]
+}

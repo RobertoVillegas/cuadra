@@ -23,7 +23,8 @@
     "@tanstack/react-virtual": "3.15.4",
     "fflate": "0.8.4",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "saxes": "6.0.0"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

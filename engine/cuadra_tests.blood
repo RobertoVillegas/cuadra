@@ -64,6 +64,7 @@ test "lo que no se puede leer se dice" {
     assert of("<Comprobante Version=\"4.0\"><Emisor/>").status == BROKEN_XML
     assert of("<Comprobante Version=\"4.0\"/><Comprobante/>").status == BROKEN_XML
     assert of("<Comprobante Version=4.0/>").status == BROKEN_XML
+    assert of("<a:Comprobante Version=\"4.0\"><a:Emisor></a:Receptor></a:Comprobante>").status == BROKEN_XML
     assert of("hola").status == BROKEN_XML
     assert of("").status == BROKEN_XML
 }
