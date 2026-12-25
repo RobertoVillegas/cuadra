@@ -17,7 +17,7 @@ const INVALID =
 const MAX_TEXT = 32_767;
 
 const escape = (text: string) =>
-  text.slice(0, MAX_TEXT).replace(INVALID, "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  text.slice(0, MAX_TEXT).replaceAll(INVALID, "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 const letter = (i: number): string => (i < 26 ? "" : letter(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26));
 

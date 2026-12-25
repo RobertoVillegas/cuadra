@@ -16,7 +16,6 @@ export default defineConfig({
     "typescript/no-misused-promises": "off",
     "@nkzw/no-instanceof": "off",
     "react/incompatible-library": "off",
-    "unicorn/prefer-string-replace-all": "off",
     "no-control-regex": "off",
     "quality/no-array-filter-map": "off",
     "unicorn/catch-error-name": "off",
