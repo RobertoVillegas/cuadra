@@ -7,7 +7,7 @@ type Supplier = { rfc: string; name: string; kind: "goods" | "fuel" | "fees" | "
 
 const ME = { rfc: "DEM010101AA1", name: "EMPRESA DE EJEMPLO" };
 type Party = { rfc: string; name: string };
-const SUPPLIERS: Supplier[] = [
+const SUPPLIERS: Array<Supplier> = [
   { rfc: "FEX010101AA1", name: "FERRETERÍA EL TORNILLO FELIZ", kind: "goods" },
   { rfc: "PAX010101AA2", name: 'PAPELERÍA "LA GOMA" & HIJOS', kind: "goods" },
   { rfc: "GAX010101AA3", name: "GASOLINERA EL TANQUE LLENO", kind: "fuel" },
@@ -19,7 +19,7 @@ const SUPPLIERS: Supplier[] = [
 ];
 
 /** En el ejemplo, dos de estos proveedores inventados aparecen en la lista 69-B. */
-export const SAMPLE_BLACKLIST: [string, Standing][] = [
+export const SAMPLE_BLACKLIST: Array<[string, Standing]> = [
   ["LIX010101AA7", { status: "final", date: "2025-08-14", cleared: false }],
   ["TRX010101AA8", { status: "alleged", date: "2025-11-07", cleared: false }],
 ];
@@ -31,7 +31,7 @@ const fixed = (cents: number) => (cents / 100).toFixed(2);
 export type SampleFile = { name: string; xml: string };
 
 /** `count` facturas de un año, siempre las mismas para el mismo `seed`. Trae a propósito repetidas, pagos en efectivo y PPD sin complemento. */
-export function sampleFiles(count: number, year = 2025, seed = 7): SampleFile[] {
+export function sampleFiles(count: number, year = 2025, seed = 7): Array<SampleFile> {
   let state = seed;
   const random = () => {
     state = (Math.imul(state, 1103515245) + 12345) >>> 0;
@@ -43,9 +43,9 @@ export function sampleFiles(count: number, year = 2025, seed = 7): SampleFile[] 
   const base64 = (n: number) => chars("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", n);
   const certificate = base64(2000);
 
-  const files: SampleFile[] = [];
+  const files: Array<SampleFile> = [];
   /** Facturas PPD que esperan su complemento. */
-  const open: {
+  const open: Array<{
     id: string;
     from: Party;
     to: Party;
@@ -55,7 +55,7 @@ export function sampleFiles(count: number, year = 2025, seed = 7): SampleFile[] 
     month: number;
     money: string;
     rate: string;
-  }[] = [];
+  }> = [];
   const latest = new Map<string, string>();
   const push = (id: string, xml: string) => files.push({ name: `${id}.xml`, xml });
 
@@ -126,9 +126,13 @@ export function sampleFiles(count: number, year = 2025, seed = 7): SampleFile[] 
       type === "E" && latest.has(pair)
         ? `<cfdi:CfdiRelacionados TipoRelacion="01"><cfdi:CfdiRelacionado UUID="${latest.get(pair)}"/></cfdi:CfdiRelacionados>`
         : "";
-    if (type === "I") latest.set(pair, id);
+    if (type === "I") {
+      latest.set(pair, id);
+    }
     const cash = random() < (kind === "fuel" ? 0.2 : 0.03);
-    if (deferred) open.push({ id, from, to, total, vat, held: heldVat, month, money: kind === "usd" ? "USD" : "MXN", rate });
+    if (deferred) {
+      open.push({ id, from, to, total, vat, held: heldVat, month, money: kind === "usd" ? "USD" : "MXN", rate });
+    }
     push(
       id,
       `${root} SubTotal="${fixed(subtotal)}"${discount ? ` Descuento="${fixed(discount)}"` : ""} ${currency} Total="${fixed(total)}" TipoDeComprobante="${type}" MetodoPago="${deferred ? "PPD" : "PUE"}" FormaPago="${deferred ? "99" : cash ? "01" : "03"}">${relation}${parties}<cfdi:Conceptos>${items}</cfdi:Conceptos>${taxes}<cfdi:Complemento>${local}${stamp}</cfdi:Complemento></cfdi:Comprobante>`,
@@ -138,7 +142,7 @@ export function sampleFiles(count: number, year = 2025, seed = 7): SampleFile[] 
 }
 
 /** Los metadatos de esas facturas, con algunas canceladas. */
-export function sampleMetadata(files: SampleFile[]): string {
+export function sampleMetadata(files: Array<SampleFile>): string {
   const lines = files.map(({ xml }, i) => {
     const get = (pattern: RegExp) => pattern.exec(xml)?.[1] ?? "";
     const cancelled = i % 83 === 20;

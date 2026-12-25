@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { BLACKLIST_PATH, parseBlacklist, type Blacklist } from "../data/blacklist.ts";
+import { BLACKLIST_PATH, parseBlacklist } from "../data/blacklist.ts";
+import type { Blacklist } from "../data/blacklist.ts";
 
 export type BlacklistState = Blacklist | "loading" | "failed";
 
@@ -12,7 +13,9 @@ export function useBlacklist(): BlacklistState {
       .then((response) => (response.ok ? response.text() : Promise.reject(new Error(`La lista respondió ${response.status}`))))
       .then((text) => setState(parseBlacklist(text)))
       .catch((error: unknown) => {
-        if (abort.signal.aborted) return;
+        if (abort.signal.aborted) {
+          return;
+        }
         console.warn(error);
         setState("failed");
       });

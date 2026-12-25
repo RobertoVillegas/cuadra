@@ -5,7 +5,7 @@ import { strToU8, Zip, ZipDeflate } from "fflate";
 
 export type Cell = string | number | null;
 export type Column = { title: string; width: number; type: "text" | "money" | "integer" | "rate" | "date" };
-export type Sheet = { name: string; columns: Column[]; rows: Iterable<Cell[]>; bold?: (row: Cell[]) => boolean };
+export type Sheet = { name: string; columns: Array<Column>; rows: Iterable<Array<Cell>>; bold?: (row: Array<Cell>) => boolean };
 
 const STYLE = { text: 0, money: 1, integer: 2, date: 3, rate: 4 } as const;
 const HEADER_STYLE = 5;
@@ -24,19 +24,25 @@ const letter = (i: number): string => (i < 26 ? "" : letter(Math.floor(i / 26) -
 /** Número de serie de Excel para "2026-11-05T10:00:00", sin mover la zona horaria. */
 export function serial(date: string): number | null {
   const m = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d):(\d\d))?/.exec(date);
-  if (!m) return null;
+  if (!m) {
+    return null;
+  }
   const [y, mo, d, h, mi, s] = m.slice(1).map((part) => Number(part ?? 0)) as [number, number, number, number, number, number];
   return Date.UTC(y, mo - 1, d, h, mi, s) / 86_400_000 + 25_569;
 }
 
 function cell(value: Cell, column: Column, bold: boolean): string {
   const style = STYLE[column.type] + (bold ? BOLD_OFFSET : 0);
-  if (value === null || value === "") return bold ? `<c s="${style}"/>` : "<c/>";
+  if (value === null || value === "") {
+    return bold ? `<c s="${style}"/>` : "<c/>";
+  }
   if (column.type === "date" && typeof value === "string") {
     const n = serial(value);
     return n === null ? `<c t="inlineStr"><is><t>${escape(value)}</t></is></c>` : `<c s="${style}"><v>${n}</v></c>`;
   }
-  if (typeof value === "number") return `<c s="${style}"><v>${value}</v></c>`;
+  if (typeof value === "number") {
+    return `<c s="${style}"><v>${value}</v></c>`;
+  }
   return `<c s="${style}" t="inlineStr"><is><t xml:space="preserve">${escape(value)}</t></is></c>`;
 }
 
@@ -69,12 +75,15 @@ function* sheetXml({ columns, rows, bold }: Sheet): Generator<string> {
 const breathe = () => new Promise<void>((resolve) => setTimeout(resolve));
 
 /** Escribe el libro por pedazos y cede el hilo entre uno y otro: la página no se congela. */
-export async function xlsx(sheets: Sheet[]): Promise<Blob> {
-  const chunks: Uint8Array<ArrayBuffer>[] = [];
-  const failures: Error[] = [];
+export async function xlsx(sheets: Array<Sheet>): Promise<Blob> {
+  const chunks: Array<Uint8Array<ArrayBuffer>> = [];
+  const failures: Array<Error> = [];
   const zip = new Zip((error, data) => {
-    if (error) failures.push(error);
-    else chunks.push(data as Uint8Array<ArrayBuffer>);
+    if (error) {
+      failures.push(error);
+    } else {
+      chunks.push(data as Uint8Array<ArrayBuffer>);
+    }
   });
   const file = async (name: string, parts: Iterable<string>) => {
     const entry = new ZipDeflate(name, { level: 3 });
@@ -84,7 +93,9 @@ export async function xlsx(sheets: Sheet[]): Promise<Blob> {
       await breathe();
     }
     entry.push(new Uint8Array(), true);
-    if (failures[0]) throw failures[0];
+    if (failures[0]) {
+      throw failures[0];
+    }
   };
   const type = "application/vnd.openxmlformats-officedocument.spreadsheetml";
   await file("[Content_Types].xml", [
@@ -100,8 +111,12 @@ export async function xlsx(sheets: Sheet[]): Promise<Blob> {
     `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${REL}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="${REL}/styles" Target="styles.xml"/></Relationships>`,
   ]);
   await file("xl/styles.xml", [STYLES]);
-  for (const [i, sheet] of sheets.entries()) await file(`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sheet));
+  for (const [i, sheet] of sheets.entries()) {
+    await file(`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sheet));
+  }
   zip.end();
-  if (failures[0]) throw failures[0];
+  if (failures[0]) {
+    throw failures[0];
+  }
   return new Blob(chunks, { type: `${type}.sheet` });
 }

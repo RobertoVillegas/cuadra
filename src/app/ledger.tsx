@@ -1,8 +1,9 @@
-import { money, type Group, type Invoice } from "../data/invoice.ts";
+import { money } from "../data/invoice.ts";
+import type { Group, Invoice } from "../data/invoice.ts";
 import type { Ledger, Line } from "../data/summary.ts";
 import { GROUP_NAME, integer, plural } from "../data/words.ts";
 
-const COLUMNS: { key: Exclude<keyof Line, "count" | "gap">; title: string; sign: string }[] = [
+const COLUMNS: Array<{ key: Exclude<keyof Line, "count" | "gap">; title: string; sign: string }> = [
   { key: "subtotal", title: "Subtotal", sign: "" },
   { key: "discount", title: "Descuento", sign: "−" },
   { key: "vat", title: "IVA", sign: "+" },
@@ -11,7 +12,7 @@ const COLUMNS: { key: Exclude<keyof Line, "count" | "gap">; title: string; sign:
   { key: "held", title: "Retenciones", sign: "−" },
   { key: "total", title: "Total", sign: "=" },
 ];
-const ROWS: Group[] = ["pue", "ppd", "noMethod", "credit"];
+const ROWS: Array<Group> = ["pue", "ppd", "noMethod", "credit"];
 
 function LedgerRow({ name, line, strong }: { name: string; line: Line; strong?: boolean }) {
   return (
@@ -33,7 +34,7 @@ function LedgerRow({ name, line, strong }: { name: string; line: Line; strong?: 
 }
 
 /** El libro: cada renglón es una suma que tiene que cerrar. */
-export function LedgerTable({ ledger, cancelled }: { ledger: Ledger; cancelled: Invoice[] }) {
+export function LedgerTable({ ledger, cancelled }: { ledger: Ledger; cancelled: Array<Invoice> }) {
   const { lines, net, payments, transfers } = ledger;
   const aside = [
     cancelled.length > 0 &&

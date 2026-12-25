@@ -1,7 +1,8 @@
 import type { Group } from "./invoice.ts";
 import { UNKNOWN_DATE } from "../reader/metadata.ts";
 import type { Line, Report } from "./summary.ts";
-import { vatDue, vatDueWithoutRisk, type Vat } from "./vat.ts";
+import { vatDue, vatDueWithoutRisk } from "./vat.ts";
+import type { Vat } from "./vat.ts";
 import { GROUP_NAME, GROUP_SHORT, PARTNER_NAME, PARTNERS_NAME, PROBLEM_NAME, RISK_NAME, shortDate, monthName } from "./words.ts";
 import type { Cell, Column, Sheet } from "./xlsx.ts";
 
@@ -19,39 +20,45 @@ const LINE = [
   money("Total"),
   money("Diferencia"),
 ];
-const line = (l: Line): Cell[] => [l.subtotal, l.discount, l.vat, l.ieps, l.other, l.held, l.total, l.gap].map((cents) => cents / 100);
+const line = (l: Line): Array<Cell> => [l.subtotal, l.discount, l.vat, l.ieps, l.other, l.held, l.total, l.gap].map((cents) => cents / 100);
 
-const ROWS: Group[] = ["pue", "ppd", "noMethod", "credit"];
+const ROWS: Array<Group> = ["pue", "ppd", "noMethod", "credit"];
 
 /** El libro de Excel con lo mismo que se ve en pantalla. Importes en pesos. */
 export function workbook(
   { filter, invoices, ledger, partners, risks, review }: Report,
   statuses: ReadonlyMap<string, string>,
   vat: Vat,
-): Sheet[] {
+): Array<Sheet> {
   const satStatus = (uuid: string): string => {
     const cancelled = statuses.get(uuid);
-    if (cancelled === undefined) return "Sin dato";
+    if (cancelled === undefined) {
+      return "Sin dato";
+    }
     return cancelled === "" ? "Vigente" : cancelled === UNKNOWN_DATE ? "Cancelada" : `Cancelada el ${shortDate(cancelled)}`;
   };
   const { direction } = filter;
   const partner = PARTNER_NAME[direction];
   const counterpart = (v: { issuer: string; issuerName: string; receiver: string; receiverName: string }): [string, string] =>
     direction === "received" ? [v.issuer, v.issuerName] : [v.receiver, v.receiverName];
-  const blank: Cell[] = Array.from({ length: LINE.length }, () => null);
+  const blank: Array<Cell> = Array.from({ length: LINE.length }, () => null);
   const NET = "Facturas menos notas de crédito";
-  const summary: Cell[][] = ROWS.flatMap((g) =>
+  const summary: Array<Array<Cell>> = ROWS.flatMap((g) =>
     ledger.lines[g] ? [[GROUP_NAME[g], ledger.lines[g].count, ...line(ledger.lines[g])]] : [],
   );
   summary.push([NET, ledger.net.count, ...line(ledger.net)]);
-  if (ledger.lines.payroll) summary.push([GROUP_NAME.payroll, ledger.lines.payroll.count, ...line(ledger.lines.payroll)]);
+  if (ledger.lines.payroll) {
+    summary.push([GROUP_NAME.payroll, ledger.lines.payroll.count, ...line(ledger.lines.payroll)]);
+  }
   if (ledger.payments.count) {
-    const row: Cell[] = [GROUP_NAME.payment, ledger.payments.count, ...blank];
+    const row: Array<Cell> = [GROUP_NAME.payment, ledger.payments.count, ...blank];
     row[4] = ledger.payments.vat / 100;
     row[8] = ledger.payments.paid / 100;
     summary.push(row);
   }
-  if (ledger.transfers) summary.push([GROUP_NAME.transfer, ledger.transfers, ...blank]);
+  if (ledger.transfers) {
+    summary.push([GROUP_NAME.transfer, ledger.transfers, ...blank]);
+  }
 
   return [
     {

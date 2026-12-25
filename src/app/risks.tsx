@@ -1,6 +1,7 @@
 import { isStale } from "../data/blacklist.ts";
 import { money } from "../data/invoice.ts";
-import { RISK_LEVEL, type RiskKind, type Risks, type Sum } from "../data/risk.ts";
+import { RISK_LEVEL } from "../data/risk.ts";
+import type { RiskKind, Risks, Sum } from "../data/risk.ts";
 import type { Direction } from "../data/summary.ts";
 import { integer, longDate, RISK_NAME, RISK_REASON } from "../data/words.ts";
 import type { BlacklistState } from "./use-blacklist.ts";
@@ -9,7 +10,7 @@ import type { BlacklistState } from "./use-blacklist.ts";
 export type StatusCheck = { loaded: boolean; checked: number; total: number };
 
 const NEEDS_LIST = new Set<RiskKind>(["blacklisted", "alleged"]);
-const ROWS: Record<Direction, RiskKind[]> = {
+const ROWS: Record<Direction, Array<RiskKind>> = {
   received: ["cancelled", "blacklisted", "cash", "fuelCash", "unsettled", "alleged"],
   issued: ["unsettled"],
 };

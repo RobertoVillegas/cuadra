@@ -1,12 +1,15 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { formatBlacklist, isStale, parseBlacklist, type Blacklist, type Standing } from "../src/data/blacklist.ts";
-import { toInvoice, type Invoice } from "../src/data/invoice.ts";
+import { formatBlacklist, isStale, parseBlacklist } from "../src/data/blacklist.ts";
+import type { Blacklist, Standing } from "../src/data/blacklist.ts";
+import { toInvoice } from "../src/data/invoice.ts";
+import type { Invoice } from "../src/data/invoice.ts";
 import { Collector } from "../src/data/library.ts";
 import { findRisks, settlements } from "../src/data/risk.ts";
 import { sampleFiles, SAMPLE_BLACKLIST } from "../src/data/sample.ts";
 import { report } from "../src/data/summary.ts";
-import { emptyRow, type Row } from "../src/reader/row.ts";
+import { emptyRow } from "../src/reader/row.ts";
+import type { Row } from "../src/reader/row.ts";
 import { checkAgainst, csv, isoDate, readSatList } from "../scripts/sat.ts";
 import { engine, loose } from "./engine.ts";
 
@@ -35,7 +38,7 @@ const payment = (settles: string) => invoice({ type: "P", method: "", currency: 
 const standing = (over: Partial<Standing> = {}): Standing => ({ status: "final", date: "2025-08-14", cleared: false, ...over });
 const listed = (s: Standing): Blacklist => ({ cutoff: "2026-11-30", people: new Map([["AAA010101AAA", s]]) });
 const risks = (
-  invoices: Invoice[],
+  invoices: Array<Invoice>,
   list: Blacklist | null = null,
   direction: "received" | "issued" = "received",
   statuses: Map<string, string> = new Map(),
@@ -97,7 +100,7 @@ describe("PPD sin complemento", () => {
 });
 
 describe("canceladas", () => {
-  const cancelled = (...uuids: string[]) => new Map(uuids.map((uuid) => [uuid, "2025-03-01"]));
+  const cancelled = (...uuids: Array<string>) => new Map(uuids.map((uuid) => [uuid, "2025-03-01"]));
   it("se marca una vez y lo demás deja de importar", () => {
     const v = sale(11_600, { form: "01", uuid: "X" });
     const r = risks([v], listed(standing()), "received", cancelled("X"));
@@ -151,7 +154,9 @@ describe("lista negra", () => {
   it("va y vuelve sin perder nada, y rechaza un archivo que no es la lista", () => {
     const list = listed(standing({ cleared: true }));
     expect(parseBlacklist(formatBlacklist(list))).toEqual(list);
-    for (const bad of ["", "<!doctype html>", "2026-11-30\nAAA010101AAA,X,,"]) expect(() => parseBlacklist(bad)).toThrow();
+    for (const bad of ["", "<!doctype html>", "2026-11-30\nAAA010101AAA,X,,"]) {
+      expect(() => parseBlacklist(bad)).toThrow();
+    }
   });
   it("avisa cuando ya está vieja", () => {
     expect(isStale(listed(standing()), Date.parse("2027-01-31"))).toBe(false);
@@ -160,7 +165,9 @@ describe("lista negra", () => {
   it("la que se publica es real y no trae a los proveedores del ejemplo", () => {
     const list = parseBlacklist(readFileSync(new URL("../public/listas/69b.txt", import.meta.url), "utf8"));
     expect(list.people.size).toBeGreaterThan(12_000);
-    for (const [rfc] of SAMPLE_BLACKLIST) expect(list.people.has(rfc)).toBe(false);
+    for (const [rfc] of SAMPLE_BLACKLIST) {
+      expect(list.people.has(rfc)).toBe(false);
+    }
   });
 });
 
@@ -168,7 +175,7 @@ describe("el archivo del SAT", () => {
   const HEAD = `No,RFC,Nombre del Contribuyente,Situación del contribuyente,a,Publicación página SAT presuntos,b,Publicación DOF presuntos,c,d,e,f,g,Publicación página SAT definitivos,h,Publicación DOF definitivos,i,j,k,l`;
   const line = (rfc: string, status: string, alleged = "", final = "") =>
     `1,${rfc},"UNO, S.A. ""X""",${status},,${alleged},,${alleged},,,,,,${final},,${final},,,,`;
-  const file = (lines: string[], head = HEAD, title = "Información actualizada al 30 de noviembre de 2026; los listados") =>
+  const file = (lines: Array<string>, head = HEAD, title = "Información actualizada al 30 de noviembre de 2026; los listados") =>
     Uint8Array.from([`"${title}"`, "Listado,,", head, ...lines].join("\r\n"), (c) => c.charCodeAt(0));
 
   it("se queda con la situación que manda", () => {

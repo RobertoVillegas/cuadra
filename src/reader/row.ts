@@ -65,7 +65,7 @@ const TEXTS = [
   "use",
   "settles",
   "related",
-] as const satisfies (keyof Row)[];
+] as const satisfies Array<keyof Row>;
 const NUMBERS = [
   "status",
   "subtotal",
@@ -87,13 +87,17 @@ const NUMBERS = [
   "paid",
   "paidVat",
   "fuelItems",
-] as const satisfies (keyof Row)[];
+] as const satisfies Array<keyof Row>;
 export const NUMS = NUMBERS.length;
 
 export function emptyRow(status: Status = STATUS.ok): Row {
   const row: Record<string, string | number> = {};
-  for (const key of TEXTS) row[key] = "";
-  for (const key of NUMBERS) row[key] = 0;
+  for (const key of TEXTS) {
+    row[key] = "";
+  }
+  for (const key of NUMBERS) {
+    row[key] = 0;
+  }
   row.status = status;
   return row as Row;
 }
@@ -101,20 +105,24 @@ export function emptyRow(status: Status = STATUS.ok): Row {
 /** Un lote de filas en la forma en que lo entrega el motor: barato de mover entre hilos. */
 export type Packed = { count: number; texts: string; nums: Float64Array };
 
-export function unpack({ count, texts, nums }: Packed): Row[] {
+export function unpack({ count, texts, nums }: Packed): Array<Row> {
   const lines = texts.split("\x1e");
-  const rows: Row[] = [];
+  const rows: Array<Row> = [];
   for (let r = 0; r < count; r++) {
     const fields = lines[r]!.split("\x1f");
     const row: Record<string, string | number> = {};
-    for (let i = 0; i < TEXTS.length; i++) row[TEXTS[i]!] = fields[i]!;
-    for (let i = 0; i < NUMS; i++) row[NUMBERS[i]!] = nums[r * NUMS + i]!;
+    for (let i = 0; i < TEXTS.length; i++) {
+      row[TEXTS[i]!] = fields[i]!;
+    }
+    for (let i = 0; i < NUMS; i++) {
+      row[NUMBERS[i]!] = nums[r * NUMS + i]!;
+    }
     rows.push(row as Row);
   }
   return rows;
 }
 
-export function pack(rows: Row[]): Packed {
+export function pack(rows: Array<Row>): Packed {
   const nums = new Float64Array(rows.length * NUMS);
   rows.forEach((row, r) => NUMBERS.forEach((key, i) => (nums[r * NUMS + i] = row[key])));
   return { count: rows.length, texts: rows.map((row) => TEXTS.map((key) => row[key]).join("\x1f") + "\x1e").join(""), nums };

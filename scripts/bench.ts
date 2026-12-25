@@ -18,7 +18,7 @@ const plain = files.reduce((sum, f) => sum + f.xml.length, 0);
 console.log(`${count} CFDI, ZIP de ${(zip.length / 1e6).toFixed(1)} MB, ${(plain / 1e6).toFixed(1)} MB sin comprimir`);
 
 const engine = new Engine(new WebAssembly.Module(readFileSync(new URL("../engine/cuadra.wasm", import.meta.url))));
-const whole = async (read: (files: Stored[]) => Packed) => {
+const whole = async (read: (files: Array<Stored>) => Packed) => {
   const library = new Collector();
   await collect([{ name: "a.zip", blob }], read, {
     batch: (b) => library.add(b),
@@ -36,13 +36,15 @@ const cases: Record<string, () => Promise<string> | string> = {
   "fflate + fast-xml-parser, solo leer": () => {
     const all = Object.values(unzipSync(zip));
     const text = new TextDecoder();
-    for (const bytes of all) parser.parse(text.decode(bytes));
+    for (const bytes of all) {
+      parser.parse(text.decode(bytes));
+    }
     return `${all.length} archivos`;
   },
 };
 for (const [name, run] of Object.entries(cases)) {
   await run();
-  const times: number[] = [];
+  const times: Array<number> = [];
   let result = "";
   for (let i = 0; i < 5; i++) {
     const start = performance.now();

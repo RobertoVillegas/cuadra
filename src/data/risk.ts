@@ -1,5 +1,6 @@
 import type { Blacklist } from "./blacklist.ts";
-import { money, type Invoice } from "./invoice.ts";
+import { money } from "./invoice.ts";
+import type { Invoice } from "./invoice.ts";
 import { UNKNOWN_DATE } from "../reader/metadata.ts";
 import type { Direction } from "./summary.ts";
 
@@ -15,7 +16,7 @@ export const RISK_LEVEL: Record<RiskKind, "lost" | "pending"> = {
   unsettled: "pending",
   alleged: "pending",
 };
-export const RISK_KINDS = Object.keys(RISK_LEVEL) as RiskKind[];
+export const RISK_KINDS = Object.keys(RISK_LEVEL) as Array<RiskKind>;
 
 export type Risk = {
   id: string;
@@ -28,7 +29,7 @@ export type Risk = {
 };
 export type Sum = { count: number; deduction: number; vat: number };
 export type Risks = {
-  items: Risk[];
+  items: Array<Risk>;
   byKind: Record<RiskKind, Sum>;
   /** Cada factura cuenta una vez, aunque tenga varios problemas. */
   lost: Sum;
@@ -52,32 +53,52 @@ export type Settled = {
 };
 
 /** Lo que cubren los pagos y las notas de crédito, por UUID de factura. Usa todos los meses, no solo el filtrado. */
-export function settlements(invoices: Invoice[]): Map<string, Settled> {
+export function settlements(invoices: Array<Invoice>): Map<string, Settled> {
   const all = new Map<string, Settled>();
   const at = (uuid: string): Settled => {
     let entry = all.get(uuid);
-    if (!entry) all.set(uuid, (entry = { amount: 0, cash: 0, credited: 0 }));
+    if (!entry) {
+      all.set(uuid, (entry = { amount: 0, cash: 0, credited: 0 }));
+    }
     return entry;
   };
-  const notes: Invoice[] = [];
+  const notes: Array<Invoice> = [];
   const wanted = new Set<string>();
   for (const v of invoices) {
     for (const { uuid, amount, form, pesos } of v.settles) {
       const entry = at(uuid);
       entry.amount += amount;
-      if (form === CASH) entry.cash = Math.max(entry.cash, pesos);
+      if (form === CASH) {
+        entry.cash = Math.max(entry.cash, pesos);
+      }
     }
-    if (v.group !== "credit" || !v.related.length) continue;
+    if (v.group !== "credit" || !v.related.length) {
+      continue;
+    }
     notes.push(v);
-    for (const uuid of v.related) wanted.add(uuid);
+    for (const uuid of v.related) {
+      wanted.add(uuid);
+    }
   }
-  if (!notes.length) return all;
+  if (!notes.length) {
+    return all;
+  }
   const totals = new Map<string, number>();
-  for (const v of invoices) if (wanted.has(v.uuid)) totals.set(v.uuid, v.total);
+  for (const v of invoices) {
+    if (wanted.has(v.uuid)) {
+      totals.set(v.uuid, v.total);
+    }
+  }
   for (const note of notes) {
     // Si se refiere a varias facturas, se reparte según el total de cada una.
     const whole = note.related.reduce((sum, uuid) => sum + (totals.get(uuid) ?? 0), 0);
-    if (whole) for (const uuid of note.related) if (totals.has(uuid)) at(uuid).credited += (note.total * totals.get(uuid)!) / whole;
+    if (whole) {
+      for (const uuid of note.related) {
+        if (totals.has(uuid)) {
+          at(uuid).credited += (note.total * totals.get(uuid)!) / whole;
+        }
+      }
+    }
   }
   return all;
 }
@@ -89,7 +110,9 @@ function covered(v: Invoice, settled: Settled | undefined): { paid: number; cred
 
 /** Qué parte de las notas de crédito de una factura es devolución de algo ya pagado. En una PUE, todo. */
 export function refunded(v: Invoice, settled: Settled | undefined): number {
-  if (v.group !== "ppd" || !v.rawTotal) return 1;
+  if (v.group !== "ppd" || !v.rawTotal) {
+    return 1;
+  }
   const { paid, credited } = covered(v, settled);
   const excess = paid + credited - 1;
   return credited && excess * v.rawTotal > SETTLED_WITHIN ? Math.min(1, excess / credited) : 0;
@@ -105,18 +128,22 @@ function check(
   direction: Direction,
   settled: Settled | undefined,
   { blacklist, statuses }: Outside,
-): Omit<Risk, "id" | "invoice">[] {
+): Array<Omit<Risk, "id" | "invoice">> {
   // Las notas de crédito de un proveedor de la lista restan de lo que está en juego.
   const credit = v.group === "credit";
-  if (v.group !== "pue" && v.group !== "ppd" && v.group !== "noMethod" && !credit) return [];
+  if (v.group !== "pue" && v.group !== "ppd" && v.group !== "noMethod" && !credit) {
+    return [];
+  }
   const sign = credit ? -1 : 1;
-  const found: Omit<Risk, "id" | "invoice">[] = [];
+  const found: Array<Omit<Risk, "id" | "invoice">> = [];
   const whole = { deduction: sign * (v.subtotal - v.discount), vat: sign * v.vat };
 
   const cancelled = statuses.get(v.uuid);
   if (cancelled) {
     // Lo demás ya no importa. Una nota de crédito cancelada tampoco resta.
-    if (direction === "issued" || credit) return [];
+    if (direction === "issued" || credit) {
+      return [];
+    }
     const when = cancelled === UNKNOWN_DATE ? "" : ` el ${day(cancelled)}`;
     return [{ kind: "cancelled", ...whole, detail: `Se canceló${when}, según los metadatos del SAT` }];
   }
@@ -126,14 +153,21 @@ function check(
     if (standing) {
       const since = standing.date ? ` desde el ${day(standing.date)}` : "";
       const cleared = standing.cleared ? ". También tiene una resolución a su favor: confírmalo en el SAT" : "";
-      if (standing.status === "final")
+      if (standing.status === "final") {
         found.push({ kind: "blacklisted", ...whole, detail: `Está como definitivo en la lista 69-B${since}${cleared}` });
-      else found.push({ kind: "alleged", ...whole, detail: `Está como presunto en la lista 69-B${since}: aún puede aclararlo${cleared}` });
+      } else {
+        found.push({ kind: "alleged", ...whole, detail: `Está como presunto en la lista 69-B${since}: aún puede aclararlo${cleared}` });
+      }
     }
-    if (credit) return found;
+    if (credit) {
+      return found;
+    }
     const inCash = v.form === CASH ? v.total : (settled?.cash ?? 0);
-    if (v.fuel && inCash > 0) found.push({ kind: "fuelCash", ...whole, detail: `Combustible pagado en efectivo por $${money(inCash)}` });
-    else if (inCash > CASH_LIMIT) found.push({ kind: "cash", ...whole, detail: `Pagada en efectivo por $${money(inCash)}` });
+    if (v.fuel && inCash > 0) {
+      found.push({ kind: "fuelCash", ...whole, detail: `Combustible pagado en efectivo por $${money(inCash)}` });
+    } else if (inCash > CASH_LIMIT) {
+      found.push({ kind: "cash", ...whole, detail: `Pagada en efectivo por $${money(inCash)}` });
+    }
   }
 
   if (v.group === "ppd" && v.uuid && v.rawTotal > 0) {
@@ -153,12 +187,14 @@ function check(
 
 const emptySum = (): Sum => ({ count: 0, deduction: 0, vat: 0 });
 function addTo(sum: Sum, { deduction, vat }: { deduction: number; vat: number }, counts: boolean): void {
-  if (counts) sum.count++;
+  if (counts) {
+    sum.count++;
+  }
   sum.deduction += deduction;
   sum.vat += vat;
 }
 
-export function findRisks(invoices: Invoice[], direction: Direction, settled: Map<string, Settled>, outside: Outside): Risks {
+export function findRisks(invoices: Array<Invoice>, direction: Direction, settled: Map<string, Settled>, outside: Outside): Risks {
   const byKind = Object.fromEntries(RISK_KINDS.map((kind) => [kind, emptySum()])) as Record<RiskKind, Sum>;
   const result: Risks = { items: [], byKind, lost: emptySum(), lostByIssuer: new Map() };
   for (const v of invoices) {
@@ -169,9 +205,13 @@ export function findRisks(invoices: Invoice[], direction: Direction, settled: Ma
       result.items.push({ ...risk, id: `${v.id}-${risk.kind}`, invoice: v });
       addTo(byKind[risk.kind], risk, !credit);
     }
-    if (!found.some(({ kind }) => RISK_LEVEL[kind] === "lost")) continue;
+    if (!found.some(({ kind }) => RISK_LEVEL[kind] === "lost")) {
+      continue;
+    }
     addTo(result.lost, { deduction: sign * (v.subtotal - v.discount), vat: sign * v.vat }, !credit);
-    if (!outside.statuses.get(v.uuid)) result.lostByIssuer.set(v.issuer, (result.lostByIssuer.get(v.issuer) ?? 0) + sign * v.total);
+    if (!outside.statuses.get(v.uuid)) {
+      result.lostByIssuer.set(v.issuer, (result.lostByIssuer.get(v.issuer) ?? 0) + sign * v.total);
+    }
   }
   result.items.sort(
     (a, b) =>

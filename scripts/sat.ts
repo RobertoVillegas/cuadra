@@ -1,25 +1,32 @@
 import type { Blacklist, Standing } from "../src/data/blacklist.ts";
 
 /** Un CSV con comillas y saltos de línea dentro de los campos. */
-export function csv(text: string): string[][] {
-  const rows: string[][] = [[]];
+export function csv(text: string): Array<Array<string>> {
+  const rows: Array<Array<string>> = [[]];
   let field = "";
   let quoted = false;
   for (let i = 0; i < text.length; i++) {
     const c = text[i]!;
     if (quoted) {
-      if (c !== '"') field += c;
-      else if (text[i + 1] === '"') field += text[++i]!;
-      else quoted = false;
-    } else if (c === '"') quoted = true;
-    else if (c === ",") {
+      if (c !== '"') {
+        field += c;
+      } else if (text[i + 1] === '"') {
+        field += text[++i]!;
+      } else {
+        quoted = false;
+      }
+    } else if (c === '"') {
+      quoted = true;
+    } else if (c === ",") {
       rows.at(-1)!.push(field);
       field = "";
     } else if (c === "\n") {
       rows.at(-1)!.push(field.replace(/\r$/, ""));
       field = "";
       rows.push([]);
-    } else field += c;
+    } else {
+      field += c;
+    }
   }
   rows.at(-1)!.push(field);
   return rows;
@@ -71,13 +78,19 @@ export function readSatList(bytes: Uint8Array, minRows = MIN_ROWS): Blacklist {
   const rows = csv(new TextDecoder("windows-1252").decode(bytes));
   const cut = /actualizada al (\d{1,2}) de ([a-z]+) de (\d{4})/i.exec(rows[0]?.[0] ?? "");
   const month = MONTHS.indexOf(cut?.[2]?.toLowerCase() ?? "") + 1;
-  if (!cut || !month) throw new Error("No encontré la fecha de corte");
+  if (!cut || !month) {
+    throw new Error("No encontré la fecha de corte");
+  }
   const cutoff = `${cut[3]}-${pad(month)}-${pad(Number(cut[1]))}`;
   for (const [i, title] of Object.entries(COLUMNS)) {
-    if (rows[2]?.[Number(i)]?.trim() !== title) throw new Error(`La columna ${i} ya no es "${title}", es "${rows[2]?.[Number(i)]}"`);
+    if (rows[2]?.[Number(i)]?.trim() !== title) {
+      throw new Error(`La columna ${i} ya no es "${title}", es "${rows[2]?.[Number(i)]}"`);
+    }
   }
   const records = rows.slice(3).filter((row) => row.length > 15);
-  if (records.length < minRows) throw new Error(`Solo trae ${records.length} registros`);
+  if (records.length < minRows) {
+    throw new Error(`Solo trae ${records.length} registros`);
+  }
 
   const people = new Map<string, Standing>();
   const cleared = new Set<string>();
@@ -85,8 +98,12 @@ export function readSatList(bytes: Uint8Array, minRows = MIN_ROWS): Blacklist {
   for (const row of records) {
     const rfc = row[1]!.trim().toUpperCase();
     const status = row[3]!.trim();
-    if (!STATUSES.has(status)) throw new Error(`Situación desconocida: "${status}"`);
-    if (HIDDEN.test(rfc)) continue;
+    if (!STATUSES.has(status)) {
+      throw new Error(`Situación desconocida: "${status}"`);
+    }
+    if (HIDDEN.test(rfc)) {
+      continue;
+    }
     if (!RFC.test(rfc)) {
       odd++;
       continue;
@@ -99,13 +116,19 @@ export function readSatList(bytes: Uint8Array, minRows = MIN_ROWS): Blacklist {
     const old = people.get(rfc);
     // Un RFC puede venir varias veces, una por oficio: manda el definitivo, y de esos el más reciente.
     const date = final ? isoDate(row[15]!) || isoDate(row[13]!) : isoDate(row[7]!) || isoDate(row[5]!);
-    if (old && ((old.status === "final" && !final) || ((old.status === "final") === final && old.date >= date))) continue;
+    if (old && ((old.status === "final" && !final) || ((old.status === "final") === final && old.date >= date))) {
+      continue;
+    }
     people.set(rfc, { status: final ? "final" : "alleged", date, cleared: false });
   }
-  if (odd > records.length / 100) throw new Error(`Hay ${odd} RFC con formato raro`);
+  if (odd > records.length / 100) {
+    throw new Error(`Hay ${odd} RFC con formato raro`);
+  }
   for (const rfc of cleared) {
     const standing = people.get(rfc);
-    if (standing) standing.cleared = true;
+    if (standing) {
+      standing.cleared = true;
+    }
   }
   return { cutoff, people };
 }
@@ -114,6 +137,10 @@ const count = (list: Blacklist) => [...list.people.values()].filter((s) => s.sta
 
 /** Los definitivos casi no se borran: si faltan muchos o el corte retrocede, el archivo está mal. */
 export function checkAgainst(previous: Blacklist, next: Blacklist): void {
-  if (next.cutoff < previous.cutoff) throw new Error(`El corte retrocedió de ${previous.cutoff} a ${next.cutoff}`);
-  if (count(next) < count(previous) * 0.95) throw new Error(`Los definitivos bajaron de ${count(previous)} a ${count(next)}`);
+  if (next.cutoff < previous.cutoff) {
+    throw new Error(`El corte retrocedió de ${previous.cutoff} a ${next.cutoff}`);
+  }
+  if (count(next) < count(previous) * 0.95) {
+    throw new Error(`Los definitivos bajaron de ${count(previous)} a ${count(next)}`);
+  }
 }

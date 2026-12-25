@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Collector, EMPTY, type Library } from "../data/library.ts";
+import { Collector, EMPTY } from "../data/library.ts";
+import type { Library } from "../data/library.ts";
 import type { Progress, Source } from "../reader/collect.ts";
 import type { FromWorker } from "../reader/worker.ts";
 
@@ -25,8 +26,10 @@ export function useLibrary() {
   }, [close]);
 
   const add = useCallback(
-    (sources: Source[]) => {
-      if (!sources.length) return;
+    (sources: Array<Source>) => {
+      if (!sources.length) {
+        return;
+      }
       if (!session.current) {
         const collector = new Collector();
         const worker = new Worker(new URL("../reader/worker.ts", import.meta.url), { type: "module" });
@@ -39,17 +42,27 @@ export function useLibrary() {
         };
         worker.addEventListener("error", (event) => fail(event.message || "El lector se detuvo"));
         worker.addEventListener("message", ({ data }: MessageEvent<FromWorker>) => {
-          if (session.current !== current) return;
-          if (data.kind === "batch") collector.add(data.batch);
-          else if (data.kind === "statuses") collector.mark(data.statuses);
-          else if (data.kind === "skipped") collector.skip(data.skipped);
-          else if (data.kind === "error") fail(data.message);
-          else if (data.kind === "progress") {
+          if (session.current !== current) {
+            return;
+          }
+          if (data.kind === "batch") {
+            collector.add(data.batch);
+          } else if (data.kind === "statuses") {
+            collector.mark(data.statuses);
+          } else if (data.kind === "skipped") {
+            collector.skip(data.skipped);
+          } else if (data.kind === "error") {
+            fail(data.message);
+          } else if (data.kind === "progress") {
             const now = performance.now();
             const refresh = now - refreshed > REFRESH_MS;
-            if (refresh) refreshed = now;
+            if (refresh) {
+              refreshed = now;
+            }
             setState((old) => ({ ...old, progress: data.progress, library: refresh ? collector.snapshot() : old.library }));
-          } else if (--current.running === 0) setState({ library: collector.snapshot(), progress: null, error: null });
+          } else if (--current.running === 0) {
+            setState({ library: collector.snapshot(), progress: null, error: null });
+          }
         });
       }
       session.current.running++;

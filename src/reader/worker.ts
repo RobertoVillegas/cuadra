@@ -1,5 +1,6 @@
 import wasmUrl from "../../engine/cuadra.wasm?url";
-import { collect, type Batch, type Progress, type Skipped, type Source } from "./collect.ts";
+import { collect } from "./collect.ts";
+import type { Batch, Progress, Skipped, Source } from "./collect.ts";
 import { Engine } from "./engine.ts";
 import { readWithoutEngine } from "./fallback.ts";
 import type { SatStatus } from "./metadata.ts";
@@ -8,13 +9,13 @@ import type { Stored } from "./stored.ts";
 
 export type FromWorker =
   | { kind: "batch"; batch: Batch }
-  | { kind: "statuses"; statuses: SatStatus[] }
+  | { kind: "statuses"; statuses: Array<SatStatus> }
   | { kind: "skipped"; skipped: Skipped }
   | { kind: "progress"; progress: Progress }
   | { kind: "done" }
   | { kind: "error"; message: string };
 
-const send = (message: FromWorker, transfer: Transferable[] = []) => postMessage(message, { transfer });
+const send = (message: FromWorker, transfer: Array<Transferable> = []) => postMessage(message, { transfer });
 
 const engine: Promise<Engine | null> = fetch(wasmUrl)
   .then((response) => response.arrayBuffer())
@@ -27,8 +28,10 @@ const engine: Promise<Engine | null> = fetch(wasmUrl)
 
 /** Si el motor truena con un lote, ese lote lo lee el respaldo y el motor arranca de cero. */
 function reader(motor: Engine | null) {
-  return (files: Stored[]): Packed => {
-    if (!motor) return readWithoutEngine(files);
+  return (files: Array<Stored>): Packed => {
+    if (!motor) {
+      return readWithoutEngine(files);
+    }
     try {
       return motor.read(files);
     } catch (error) {
@@ -41,7 +44,7 @@ function reader(motor: Engine | null) {
 
 let queue: Promise<void> = Promise.resolve();
 
-addEventListener("message", ({ data }: MessageEvent<Source[]>) => {
+addEventListener("message", ({ data }: MessageEvent<Array<Source>>) => {
   queue = queue.then(async () => {
     try {
       await collect(data, reader(await engine), {

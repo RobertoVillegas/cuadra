@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { sampleFiles, sampleMetadata } from "../src/data/sample.ts";
 
@@ -9,12 +10,14 @@ const file = (name: string, buffer: Buffer) => ({ name, mimeType: "application/z
 
 /** Falla si la página deja un error en la consola o pide algo fuera de su propio sitio. */
 function guard(page: Page) {
-  const problems: string[] = [];
+  const problems: Array<string> = [];
   page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
   page.on("pageerror", (e) => problems.push(e.message));
   page.on("request", (r) => {
     const own = r.url().startsWith("http://127.0.0.1:3221/") || r.url().startsWith("blob:http://127.0.0.1:3221/");
-    if (!own || r.method() !== "GET" || r.postData()) problems.push(`${r.method()} ${r.url()}`);
+    if (!own || r.method() !== "GET" || r.postData()) {
+      problems.push(`${r.method()} ${r.url()}`);
+    }
   });
   return () => expect(problems).toEqual([]);
 }

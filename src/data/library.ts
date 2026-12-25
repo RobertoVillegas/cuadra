@@ -1,16 +1,17 @@
 import { unpack } from "../reader/row.ts";
 import type { Batch, Skipped } from "../reader/collect.ts";
 import type { SatStatus } from "../reader/metadata.ts";
-import { toInvoice, unreadable, type Invoice, type Problem } from "./invoice.ts";
+import { toInvoice, unreadable } from "./invoice.ts";
+import type { Invoice, Problem } from "./invoice.ts";
 
 export type Unread = { id: number; file: string; reason: string };
 export type Duplicate = { id: number; file: string; invoice: Invoice };
 
 /** Todo lo leído hasta ahora. Se reemplaza, no se muta, para que React vea los cambios. */
 export type Library = {
-  invoices: Invoice[];
-  duplicates: Duplicate[];
-  unread: Unread[];
+  invoices: Array<Invoice>;
+  duplicates: Array<Duplicate>;
+  unread: Array<Unread>;
   /** Lo que dicen los metadatos del SAT, por UUID: fecha de cancelación, o vacío si está vigente. */
   statuses: ReadonlyMap<string, string>;
 };
@@ -19,7 +20,12 @@ export const EMPTY: Library = { invoices: [], duplicates: [], unread: [], status
 
 /** Junta lotes. Cuenta una sola vez cada UUID, aunque llegue en otro ZIP. */
 export class Collector {
-  #library = { invoices: [] as Invoice[], duplicates: [] as Duplicate[], unread: [] as Unread[], statuses: new Map<string, string>() };
+  #library = {
+    invoices: [] as Array<Invoice>,
+    duplicates: [] as Array<Duplicate>,
+    unread: [] as Array<Unread>,
+    statuses: new Map<string, string>(),
+  };
   #byUuid = new Map<string, Invoice>();
   #next = 1;
 
@@ -42,14 +48,18 @@ export class Collector {
         this.#library.duplicates.push({ id, file, invoice: { ...invoice, problems: [{ kind: "duplicate", detail } satisfies Problem] } });
         continue;
       }
-      if (invoice.uuid) this.#byUuid.set(invoice.uuid, invoice);
+      if (invoice.uuid) {
+        this.#byUuid.set(invoice.uuid, invoice);
+      }
       this.#library.invoices.push(invoice);
     }
   }
 
   /** Una factura cancelada no vuelve a estar vigente: si dos archivos no coinciden, gana la cancelación. */
-  mark(statuses: SatStatus[]): void {
-    for (const { uuid, cancelled } of statuses) this.#library.statuses.set(uuid, cancelled || (this.#library.statuses.get(uuid) ?? ""));
+  mark(statuses: Array<SatStatus>): void {
+    for (const { uuid, cancelled } of statuses) {
+      this.#library.statuses.set(uuid, cancelled || (this.#library.statuses.get(uuid) ?? ""));
+    }
   }
 
   skip({ name, reason }: Skipped): void {

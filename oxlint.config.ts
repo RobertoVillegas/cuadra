@@ -7,9 +7,6 @@ export default defineConfig({
   ignorePatterns: [...cloudflare.ignorePatterns, "dist/**", ".cloudflare/**"],
   rules: {
     // Temporarily off: enabled one at a time in the commits that follow.
-    curly: "off",
-    "typescript/array-type": "off",
-    "import/consistent-type-specifier-style": "off",
     "typescript/no-non-null-assertion": "off",
     "unicorn/numeric-separators-style": "off",
     "typescript/no-unsafe-type-assertion": "off",

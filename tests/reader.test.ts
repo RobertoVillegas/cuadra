@@ -1,15 +1,18 @@
 import { deflateSync, strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { sampleFiles } from "../src/data/sample.ts";
-import { collect, type Batch, type Skipped, type Source } from "../src/reader/collect.ts";
+import { collect } from "../src/reader/collect.ts";
+import type { Batch, Skipped, Source } from "../src/reader/collect.ts";
 import { Engine } from "../src/reader/engine.ts";
 import { crc32, micros, readWithoutEngine } from "../src/reader/fallback.ts";
-import { readMetadata, type SatStatus } from "../src/reader/metadata.ts";
-import { STATUS, unpack, type Row } from "../src/reader/row.ts";
+import { readMetadata } from "../src/reader/metadata.ts";
+import type { SatStatus } from "../src/reader/metadata.ts";
+import { STATUS, unpack } from "../src/reader/row.ts";
+import type { Row } from "../src/reader/row.ts";
 import type { Stored } from "../src/reader/stored.ts";
 import { engine, loose, wasm } from "./engine.ts";
 
-const both = (files: Stored[]): [Row[], Row[]] => [unpack(engine.read(files)), unpack(readWithoutEngine(files))];
+const both = (files: Array<Stored>): [Array<Row>, Array<Row>] => [unpack(engine.read(files)), unpack(readWithoutEngine(files))];
 const invoice = (inside: string, attributes = "") => `<c:Comprobante xmlns:c="x" Version="4.0" ${attributes}>${inside}</c:Comprobante>`;
 
 /** Facturas de casos que en la práctica confunden a los lectores de CFDI. */
@@ -88,13 +91,17 @@ describe("el motor y el respaldo dicen lo mismo", () => {
     const int = (n: number) => ((state = (Math.imul(state, 1103515245) + 12345) >>> 0) >>> 8) % n;
     const files = Array.from({ length: 3000 }, () => {
       const bytes = base.slice();
-      for (let k = int(3) + 1; k > 0; k--) bytes[int(bytes.length)] = 32 + int(95);
+      for (let k = int(3) + 1; k > 0; k--) {
+        bytes[int(bytes.length)] = 32 + int(95);
+      }
       return loose(bytes);
     });
     const [fast, slow] = both(files);
     let accepted = 0;
     slow.forEach((row, i) => {
-      if (row.status === STATUS.brokenXml) return;
+      if (row.status === STATUS.brokenXml) {
+        return;
+      }
       accepted++;
       expect(fast[i]).toEqual(row);
     });
@@ -115,9 +122,13 @@ describe("el motor", () => {
   it("no acumula memoria entre lotes", () => {
     const own = new Engine(wasm);
     const files = sampleFiles(300).map((f) => loose(f.xml));
-    for (let i = 0; i < 3; i++) own.read(files);
+    for (let i = 0; i < 3; i++) {
+      own.read(files);
+    }
     const before = own.memory;
-    for (let i = 0; i < 40; i++) own.read(files);
+    for (let i = 0; i < 40; i++) {
+      own.read(files);
+    }
     expect(own.memory).toBe(before);
   });
 
@@ -134,14 +145,16 @@ it("convierte importes sin perder centavos", () => {
   expect(micros("0.1")).toBe(100_000);
   expect(micros("99999999.99")).toBe(99_999_999_990_000);
   expect(micros("-3")).toBe(-3_000_000);
-  for (const bad of ["", ".", "-", "1e3", "1,000", " 1", "123456789012"]) expect(micros(bad)).toBeNull();
+  for (const bad of ["", ".", "-", "1e3", "1,000", " 1", "123456789012"]) {
+    expect(micros(bad)).toBeNull();
+  }
 });
 
 describe("los ZIP", () => {
-  const run = async (sources: Source[]) => {
-    const batches: Batch[] = [];
-    const skipped: Skipped[] = [];
-    const statuses: SatStatus[] = [];
+  const run = async (sources: Array<Source>) => {
+    const batches: Array<Batch> = [];
+    const skipped: Array<Skipped> = [];
+    const statuses: Array<SatStatus> = [];
     let last = { done: 0, total: 0 };
     await collect(sources, (files) => engine.read(files), {
       batch: (b) => batches.push(b),

@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
 import type { Standing } from "../data/blacklist.ts";
 import { vatByMonth } from "../data/vat.ts";
-import { countDirections, months, owners, report, type Direction, type Filter } from "../data/summary.ts";
+import { countDirections, months, owners, report } from "../data/summary.ts";
+import type { Direction, Filter } from "../data/summary.ts";
 import { DIRECTION_NAME, integer, longDate, monthName, PARTNERS_NAME, plural } from "../data/words.ts";
 import type { Source } from "../reader/collect.ts";
 import { download, fromDrop, fromList } from "./files.ts";
@@ -9,19 +11,22 @@ import { LedgerTable } from "./ledger.tsx";
 import { InvoiceList, PartnerList, ReviewList, RiskList } from "./lists.tsx";
 import { RiskTable } from "./risks.tsx";
 import { VatPanel } from "./vat.tsx";
-import { useBlacklist, type BlacklistState } from "./use-blacklist.ts";
+import { useBlacklist } from "./use-blacklist.ts";
+import type { BlacklistState } from "./use-blacklist.ts";
 import { useLibrary } from "./use-library.ts";
 
 const SAMPLE_SIZE = 1200;
 
 /** Acepta archivos soltados en cualquier parte de la ventana. */
-function useDrop(onSources: (sources: Source[]) => void): boolean {
+function useDrop(onSources: (sources: Array<Source>) => void): boolean {
   const [over, setOver] = useState(false);
   useEffect(() => {
     let depth = 0;
     const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files") ?? false;
     const enter = (event: DragEvent) => {
-      if (hasFiles(event) && ++depth === 1) setOver(true);
+      if (hasFiles(event) && ++depth === 1) {
+        setOver(true);
+      }
     };
     const leave = (event: DragEvent) => {
       if (hasFiles(event) && --depth <= 0) {
@@ -30,25 +35,33 @@ function useDrop(onSources: (sources: Source[]) => void): boolean {
       }
     };
     const move = (event: DragEvent) => {
-      if (hasFiles(event)) event.preventDefault();
+      if (hasFiles(event)) {
+        event.preventDefault();
+      }
     };
     const drop = (event: DragEvent) => {
-      if (!hasFiles(event)) return;
+      if (!hasFiles(event)) {
+        return;
+      }
       event.preventDefault();
       depth = 0;
       setOver(false);
       void fromDrop(event.dataTransfer!).then(onSources);
     };
     const listeners = { dragenter: enter, dragleave: leave, dragover: move, drop } as const;
-    for (const [name, listener] of Object.entries(listeners)) addEventListener(name as "drop", listener);
+    for (const [name, listener] of Object.entries(listeners)) {
+      addEventListener(name as "drop", listener);
+    }
     return () => {
-      for (const [name, listener] of Object.entries(listeners)) removeEventListener(name as "drop", listener);
+      for (const [name, listener] of Object.entries(listeners)) {
+        removeEventListener(name as "drop", listener);
+      }
     };
   }, [onSources]);
   return over;
 }
 
-function FileButton({ label, primary, onSources }: { label: string; primary?: boolean; onSources: (sources: Source[]) => void }) {
+function FileButton({ label, primary, onSources }: { label: string; primary?: boolean; onSources: (sources: Array<Source>) => void }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -71,7 +84,15 @@ function FileButton({ label, primary, onSources }: { label: string; primary?: bo
   );
 }
 
-function Welcome({ list, onSources, onSample }: { list: BlacklistState; onSources: (sources: Source[]) => void; onSample: () => void }) {
+function Welcome({
+  list,
+  onSources,
+  onSample,
+}: {
+  list: BlacklistState;
+  onSources: (sources: Array<Source>) => void;
+  onSample: () => void;
+}) {
   const checked =
     typeof list === "object"
       ? `Compara a tus proveedores con ${integer.format(list.people.size)} contribuyentes de la lista 69-B, con corte al ${longDate(list.cutoff)}.`
@@ -110,7 +131,7 @@ function Welcome({ list, onSources, onSample }: { list: BlacklistState; onSource
 }
 
 type Tab = "risks" | "vat" | "partners" | "invoices" | "totals" | "review";
-const TABS: Tab[] = ["risks", "vat", "partners", "invoices", "totals", "review"];
+const TABS: Array<Tab> = ["risks", "vat", "partners", "invoices", "totals", "review"];
 
 export function App() {
   const { library, progress, error, add, reset } = useLibrary();
@@ -118,7 +139,7 @@ export function App() {
   const [chosen, setChosen] = useState<Partial<Filter>>({});
   const [tab, setTab] = useState<Tab>("risks");
   const list = useBlacklist();
-  const [invented, setInvented] = useState<[string, Standing][]>([]);
+  const [invented, setInvented] = useState<Array<[string, Standing]>>([]);
   const [query, setQuery] = useState("");
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState(false);
@@ -179,7 +200,9 @@ export function App() {
   };
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-    if (!step) return;
+    if (!step) {
+      return;
+    }
     event.preventDefault();
     const next = TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length]!;
     setTab(next);

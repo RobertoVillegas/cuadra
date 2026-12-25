@@ -1,9 +1,12 @@
 import { useDeferredValue, useId, useMemo, useState } from "react";
-import { money, type Invoice } from "../data/invoice.ts";
-import { RISK_LEVEL, type Risk } from "../data/risk.ts";
+import { money } from "../data/invoice.ts";
+import type { Invoice } from "../data/invoice.ts";
+import { RISK_LEVEL } from "../data/risk.ts";
+import type { Risk } from "../data/risk.ts";
 import type { Direction, Partner, Review } from "../data/summary.ts";
 import { GROUP_SHORT, PARTNER_NAME, PARTNERS_NAME, PROBLEM_NAME, RISK_NAME, shortDate } from "../data/words.ts";
-import { Table, type Sort, type TableColumn } from "./table.tsx";
+import { Table } from "./table.tsx";
+import type { Sort, TableColumn } from "./table.tsx";
 
 const other = (v: Invoice, direction: Direction) =>
   direction === "received" ? { rfc: v.issuer, name: v.issuerName } : { rfc: v.receiver, name: v.receiverName };
@@ -17,8 +20,8 @@ const Who = ({ rfc, name }: { rfc: string; name: string }) => (
   </>
 );
 
-export function RiskList({ items, direction }: { items: Risk[]; direction: Direction }) {
-  const columns = useMemo<TableColumn<Risk>[]>(
+export function RiskList({ items, direction }: { items: Array<Risk>; direction: Direction }) {
+  const columns = useMemo<Array<TableColumn<Risk>>>(
     () => [
       {
         key: "kind",
@@ -66,12 +69,14 @@ export function RiskList({ items, direction }: { items: Risk[]; direction: Direc
     ],
     [direction],
   );
-  if (!items.length) return <p className="blank">No encontré riesgos en estas facturas.</p>;
+  if (!items.length) {
+    return <p className="blank">No encontré riesgos en estas facturas.</p>;
+  }
   return <Table label="Riesgos" layout="is-risks" items={items} columns={columns} id={(r) => r.id} rowHeight={{ wide: 64, narrow: 148 }} />;
 }
 
-export function ReviewList({ items, direction }: { items: Review[]; direction: Direction }) {
-  const columns = useMemo<TableColumn<Review>[]>(
+export function ReviewList({ items, direction }: { items: Array<Review>; direction: Direction }) {
+  const columns = useMemo<Array<TableColumn<Review>>>(
     () => [
       { key: "kind", title: "Motivo", width: "13rem", render: (r) => PROBLEM_NAME[r.problem.kind] },
       {
@@ -108,14 +113,16 @@ export function ReviewList({ items, direction }: { items: Review[]; direction: D
     ],
     [direction],
   );
-  if (!items.length) return <p className="blank">Todo cuadra: no hay facturas repetidas, dañadas ni con sumas que no coincidan.</p>;
+  if (!items.length) {
+    return <p className="blank">Todo cuadra: no hay facturas repetidas, dañadas ni con sumas que no coincidan.</p>;
+  }
   return (
     <Table label="Por revisar" layout="is-review" items={items} columns={columns} id={(r) => r.id} rowHeight={{ wide: 64, narrow: 172 }} />
   );
 }
 
-export function PartnerList({ items, direction, onPick }: { items: Partner[]; direction: Direction; onPick: (rfc: string) => void }) {
-  const columns = useMemo<TableColumn<Partner>[]>(
+export function PartnerList({ items, direction, onPick }: { items: Array<Partner>; direction: Direction; onPick: (rfc: string) => void }) {
+  const columns = useMemo<Array<TableColumn<Partner>>>(
     () => [
       {
         key: "who",
@@ -141,7 +148,9 @@ export function PartnerList({ items, direction, onPick }: { items: Partner[]; di
     ],
     [direction, onPick],
   );
-  if (!items.length) return <p className="blank">No hay facturas con importe en esta selección.</p>;
+  if (!items.length) {
+    return <p className="blank">No hay facturas con importe en esta selección.</p>;
+  }
   return (
     <Table
       label={PARTNERS_NAME[direction]}
@@ -174,7 +183,7 @@ export function InvoiceList({
   query,
   onQuery,
 }: {
-  items: Invoice[];
+  items: Array<Invoice>;
   statuses: ReadonlyMap<string, string>;
   direction: Direction;
   query: string;
@@ -183,7 +192,7 @@ export function InvoiceList({
   const field = useId();
   const [sort, setSort] = useState<Sort>({ key: "date", down: true });
   const deferred = useDeferredValue(query);
-  const columns = useMemo<TableColumn<Invoice>[]>(
+  const columns = useMemo<Array<TableColumn<Invoice>>>(
     () => [
       { key: "date", title: "Fecha", width: "7rem", render: (v) => shortDate(v.date), sort: (a, b) => byText(a.date, b.date) },
       {

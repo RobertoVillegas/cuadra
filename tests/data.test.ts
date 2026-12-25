@@ -1,15 +1,18 @@
 import { strFromU8, unzipSync } from "fflate";
 import { XMLParser } from "fast-xml-parser";
 import { describe, expect, it } from "vitest";
-import { toInvoice, type Invoice } from "../src/data/invoice.ts";
+import { toInvoice } from "../src/data/invoice.ts";
+import type { Invoice } from "../src/data/invoice.ts";
 import { Collector } from "../src/data/library.ts";
 import { sampleZip } from "../src/data/sample.ts";
-import { ledger, months, owners, report, type Filter } from "../src/data/summary.ts";
+import { ledger, months, owners, report } from "../src/data/summary.ts";
+import type { Filter } from "../src/data/summary.ts";
 import { vatByMonth } from "../src/data/vat.ts";
 import { workbook } from "../src/data/workbook.ts";
 import { serial, xlsx } from "../src/data/xlsx.ts";
 import { collect } from "../src/reader/collect.ts";
-import { emptyRow, pack, type Row } from "../src/reader/row.ts";
+import { emptyRow, pack } from "../src/reader/row.ts";
+import type { Row } from "../src/reader/row.ts";
 import { engine } from "./engine.ts";
 
 const M = 1e6;
@@ -61,7 +64,7 @@ describe("si cuadra o no", () => {
   });
 });
 
-const load = async (zips: Blob[]) => {
+const load = async (zips: Array<Blob>) => {
   const library = new Collector();
   await collect(
     zips.map((blob, i) => ({ name: `${i}.zip`, blob })),

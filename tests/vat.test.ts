@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Blacklist } from "../src/data/blacklist.ts";
-import { toInvoice, type Invoice } from "../src/data/invoice.ts";
-import { vatByMonth, vatDue, vatDueWithoutRisk, type VatMonth } from "../src/data/vat.ts";
-import { emptyRow, type Row } from "../src/reader/row.ts";
+import { toInvoice } from "../src/data/invoice.ts";
+import type { Invoice } from "../src/data/invoice.ts";
+import { vatByMonth, vatDue, vatDueWithoutRisk } from "../src/data/vat.ts";
+import type { VatMonth } from "../src/data/vat.ts";
+import { emptyRow } from "../src/reader/row.ts";
+import type { Row } from "../src/reader/row.ts";
 
 const M = 1e6;
 let next = 1;
@@ -33,7 +36,7 @@ const pay = (date: string, settles: string, over: Partial<Row> = {}) =>
 const part = (uuid: string, total: number, date: string, form = "03", held = 0) =>
   `${uuid},${total * M},${form},${total * M},${date},${(total - total / 1.16) * M},${held * M};`;
 
-const vat = (invoices: Invoice[], statuses: Map<string, string> = new Map(), blacklist: Blacklist | null = null) =>
+const vat = (invoices: Array<Invoice>, statuses: Map<string, string> = new Map(), blacklist: Blacklist | null = null) =>
   vatByMonth({ invoices, duplicates: [], unread: [], statuses }, "YO", blacklist);
 const month = (result: ReturnType<typeof vat>, name: string): VatMonth => result.months.find((m) => m.month === name)!;
 

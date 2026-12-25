@@ -1,5 +1,6 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig } from "vite";
+import type { Plugin } from "vite";
 
 // El navegador solo deja hablar con el propio sitio: es lo que respalda que las facturas no salen de aquí.
 const POLICY = [

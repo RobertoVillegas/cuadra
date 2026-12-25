@@ -1,4 +1,5 @@
-import { NUMS, type Packed } from "./row.ts";
+import { NUMS } from "./row.ts";
+import type { Packed } from "./row.ts";
 import type { Stored } from "./stored.ts";
 
 type Exports = {
@@ -42,13 +43,15 @@ export class Engine {
     return this.#wasm.memory.buffer.byteLength;
   }
 
-  read(files: Stored[], textRoom = files.length * TEXT_GUESS): Packed {
+  read(files: Array<Stored>, textRoom = files.length * TEXT_GUESS): Packed {
     const wasm = this.#wasm;
     const dataLen = files.reduce((sum, f) => sum + HEADER + f.bytes.length, 0);
     const numsLen = files.length * NUMS;
     const sizes = [dataLen, textRoom, numsLen * 8, 16].map((n) => Math.max(n, 1));
     const spots = sizes.map((n) => wasm.blood_alloc(n, 16) >>> 0);
-    if (spots.includes(0)) throw new Error("El motor se quedó sin memoria");
+    if (spots.includes(0)) {
+      throw new Error("El motor se quedó sin memoria");
+    }
     const [data, texts, nums, out] = spots as [number, number, number, number];
     const heap = new Uint8Array(wasm.memory.buffer);
     const view = new DataView(wasm.memory.buffer);
@@ -63,7 +66,9 @@ export class Engine {
     }
     wasm.cuadra_read(data, dataLen, texts, textRoom, nums, numsLen, out, 2);
     const [count, textLen] = new Float64Array(wasm.memory.buffer, out, 2) as unknown as [number, number];
-    if (count !== files.length) throw new Error(`El motor leyó ${count} de ${files.length} archivos`);
+    if (count !== files.length) {
+      throw new Error(`El motor leyó ${count} de ${files.length} archivos`);
+    }
     const fits = textLen <= textRoom;
     const packed = fits && {
       count,

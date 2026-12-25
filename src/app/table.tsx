@@ -1,5 +1,6 @@
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
 
 export type TableColumn<T> = {
   key: string;
@@ -22,8 +23,8 @@ const useNarrow = () => useSyncExternalStore(watch, () => matchMedia(NARROW).mat
 
 type Props<T> = {
   label: string;
-  items: T[];
-  columns: TableColumn<T>[];
+  items: Array<T>;
+  columns: Array<TableColumn<T>>;
   id: (item: T) => string | number;
   rowHeight: { wide: number; narrow: number };
   /** Nombre de clase que acomoda las celdas en pantallas angostas. */

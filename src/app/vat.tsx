@@ -1,11 +1,12 @@
 import { money } from "../data/invoice.ts";
-import { vatDue, vatDueWithoutRisk, type Vat, type VatMonth } from "../data/vat.ts";
+import { vatDue, vatDueWithoutRisk } from "../data/vat.ts";
+import type { Vat, VatMonth } from "../data/vat.ts";
 import { monthName, plural } from "../data/words.ts";
 
 const signed = (cents: number) => (cents < 0 ? `−${money(-cents)}` : money(cents));
 const verdict = (cents: number) => (cents < 0 ? "a favor" : "por pagar");
 
-function Months({ months, onPick }: { months: VatMonth[]; onPick: (month: string) => void }) {
+function Months({ months, onPick }: { months: Array<VatMonth>; onPick: (month: string) => void }) {
   return (
     <table className="ledger months">
       <thead>
@@ -60,8 +61,8 @@ function Months({ months, onPick }: { months: VatMonth[]; onPick: (month: string
 
 type Step = { name: string; reason: string; sign: "+" | "−" | "="; cents: number; tone?: "sum" | "risk" | "result" };
 
-function steps(m: VatMonth): Step[] {
-  const all: (Step | false)[] = [
+function steps(m: VatMonth): Array<Step> {
+  const all: Array<Step | false> = [
     { name: "IVA que cobraste", reason: "Tus facturas PUE del mes y los pagos que recibiste en él", sign: "+", cents: m.charged },
     m.heldFromMe !== 0 && { name: "IVA que te retuvieron", reason: "Ya lo pagó tu cliente por ti", sign: "−", cents: m.heldFromMe },
     { name: "IVA que pagaste", reason: "Facturas PUE del mes y los pagos que hiciste en él", sign: "−", cents: m.paid },
@@ -134,7 +135,9 @@ export function VatPanel({ vat, month, issued, received, unchecked, onPick }: Pr
   const missing = [unchecked.list && "si tus proveedores están en la lista 69-B", unchecked.status && "qué facturas se cancelaron"].filter(
     Boolean,
   );
-  if (!vat.months.length || (month && !current)) return <p className="blank">No hay IVA cobrado ni pagado en esta selección.</p>;
+  if (!vat.months.length || (month && !current)) {
+    return <p className="blank">No hay IVA cobrado ni pagado en esta selección.</p>;
+  }
   return (
     <div className="vat">
       {issued === 0 && <p className="alert">No hay facturas emitidas por este RFC: falta todo el IVA que cobraste.</p>}

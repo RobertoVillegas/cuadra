@@ -1,4 +1,5 @@
-import { STATUS, type Row } from "../reader/row.ts";
+import { STATUS } from "../reader/row.ts";
+import type { Row } from "../reader/row.ts";
 
 /** Cómo entra cada CFDI a las cuentas. */
 export type Group = "pue" | "ppd" | "noMethod" | "credit" | "payroll" | "payment" | "transfer";
@@ -63,10 +64,10 @@ export type Invoice = {
   /** Total en millonésimas de su propia moneda. */
   rawTotal: number;
   fuel: boolean;
-  settles: Settlement[];
+  settles: Array<Settlement>;
   /** UUID de las facturas a las que se refiere. */
-  related: string[];
-  problems: Problem[];
+  related: Array<string>;
+  problems: Array<Problem>;
 };
 
 const twoDecimals = new Intl.NumberFormat("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -98,9 +99,9 @@ const UNREADABLE: Record<number, string> = {
 
 const GROUPS: Record<string, Group> = { E: "credit", N: "payroll", P: "payment", T: "transfer" };
 
-const NONE: Settlement[] = [];
-const NO_UUIDS: string[] = [];
-const readSettles = (text: string): Settlement[] =>
+const NONE: Array<Settlement> = [];
+const NO_UUIDS: Array<string> = [];
+const readSettles = (text: string): Array<Settlement> =>
   text
     .split(";")
     .slice(0, -1)
@@ -122,7 +123,7 @@ const readSettles = (text: string): Settlement[] =>
 export const unreadable = (row: Row): string | null => UNREADABLE[row.status] ?? null;
 
 export function toInvoice(row: Row, id: number, file: string): Invoice {
-  const problems: Problem[] = [];
+  const problems: Array<Problem> = [];
   const foreign = row.currency !== "MXN" && row.currency !== "XXX" && row.currency !== "";
   const rate = foreign ? row.rate / 1e6 : 1;
   const cents = (micros: number) => Math.round((micros * rate) / 1e4) || 0;
@@ -145,15 +146,21 @@ export function toInvoice(row: Row, id: number, file: string): Invoice {
   const charges = round(parts) !== round(row.total) && round(parts + row.charges) === round(row.total) ? row.charges : 0;
   const gap = round(row.total) - round(parts + charges);
 
-  if (foreign && !rate) problems.push({ kind: "rate", detail: `Está en ${row.currency} y no dice el tipo de cambio, así que no se suma` });
-  if (gap) problems.push({ kind: "total", detail: `El total dice ${show(row.total)} y sus partes suman ${show(round(parts))}` });
+  if (foreign && !rate) {
+    problems.push({ kind: "rate", detail: `Está en ${row.currency} y no dice el tipo de cambio, así que no se suma` });
+  }
+  if (gap) {
+    problems.push({ kind: "total", detail: `El total dice ${show(row.total)} y sus partes suman ${show(round(parts))}` });
+  }
   if (round(row.items) !== round(row.subtotal)) {
     problems.push({ kind: "subtotal", detail: `El subtotal dice ${show(row.subtotal)} y los conceptos suman ${show(row.items)}` });
   }
   if (round(row.itemDiscounts) !== round(row.discount)) {
     problems.push({ kind: "discount", detail: `El descuento dice ${show(row.discount)} y los conceptos suman ${show(row.itemDiscounts)}` });
   }
-  if (!row.uuid) problems.push({ kind: "unstamped", detail: "No trae el timbre del SAT (UUID)" });
+  if (!row.uuid) {
+    problems.push({ kind: "unstamped", detail: "No trae el timbre del SAT (UUID)" });
+  }
 
   return {
     id,

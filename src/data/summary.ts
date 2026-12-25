@@ -1,7 +1,8 @@
 import type { Blacklist } from "./blacklist.ts";
 import type { Group, Invoice, Problem } from "./invoice.ts";
 import type { Duplicate, Library, Unread } from "./library.ts";
-import { findRisks, settlements, type Risks } from "./risk.ts";
+import { findRisks, settlements } from "./risk.ts";
+import type { Risks } from "./risk.ts";
 
 export type Direction = "received" | "issued";
 export type Filter = { me: string; direction: Direction; /** "2026-11", o vacío para todo. */ month: string };
@@ -10,17 +11,24 @@ export type Filter = { me: string; direction: Direction; /** "2026-11", o vacío
 const GENERIC = new Set(["XAXX010101000", "XEXX010101000"]);
 
 /** Los RFC que más aparecen, de mayor a menor. El primero casi siempre es el dueño de las facturas. */
-export function owners(invoices: Invoice[], limit = 30): { rfc: string; name: string; count: number }[] {
+export function owners(invoices: Array<Invoice>, limit = 30): Array<{ rfc: string; name: string; count: number }> {
   const seen = new Map<string, { rfc: string; name: string; count: number }>();
   const add = (rfc: string, name: string) => {
-    if (!rfc || GENERIC.has(rfc)) return;
+    if (!rfc || GENERIC.has(rfc)) {
+      return;
+    }
     const entry = seen.get(rfc);
-    if (entry) entry.count++;
-    else seen.set(rfc, { rfc, name, count: 1 });
+    if (entry) {
+      entry.count++;
+    } else {
+      seen.set(rfc, { rfc, name, count: 1 });
+    }
   };
   for (const v of invoices) {
     add(v.receiver, v.receiverName);
-    if (v.issuer !== v.receiver) add(v.issuer, v.issuerName);
+    if (v.issuer !== v.receiver) {
+      add(v.issuer, v.issuerName);
+    }
   }
   return [...seen.values()].toSorted((a, b) => b.count - a.count).slice(0, limit);
 }
@@ -29,20 +37,23 @@ const belongs = (v: Invoice, me: string, direction: Direction) =>
   direction === "issued" ? v.issuer === me : v.receiver === me && v.issuer !== me;
 const inMonth = (v: Invoice, month: string) => !month || v.date.startsWith(month);
 
-export function select(invoices: Invoice[], { me, direction, month }: Filter): Invoice[] {
+export function select(invoices: Array<Invoice>, { me, direction, month }: Filter): Array<Invoice> {
   return invoices.filter((v) => belongs(v, me, direction) && inMonth(v, month));
 }
 
-export function countDirections(invoices: Invoice[], me: string): Record<Direction, number> {
+export function countDirections(invoices: Array<Invoice>, me: string): Record<Direction, number> {
   const counts = { received: 0, issued: 0 };
   for (const v of invoices) {
-    if (v.issuer === me) counts.issued++;
-    else if (v.receiver === me) counts.received++;
+    if (v.issuer === me) {
+      counts.issued++;
+    } else if (v.receiver === me) {
+      counts.received++;
+    }
   }
   return counts;
 }
 
-export function months(invoices: Invoice[]): string[] {
+export function months(invoices: Array<Invoice>): Array<string> {
   return [...new Set(invoices.map((v) => v.date.slice(0, 7)))].filter((m) => /^\d{4}-\d{2}$/.test(m)).toSorted();
 }
 
@@ -81,9 +92,9 @@ export type Ledger = {
   transfers: number;
 };
 
-export const INCOME: Group[] = ["pue", "ppd", "noMethod"];
+export const INCOME: Array<Group> = ["pue", "ppd", "noMethod"];
 
-export function ledger(invoices: Invoice[]): Ledger {
+export function ledger(invoices: Array<Invoice>): Ledger {
   const result: Ledger = { lines: {}, net: emptyLine(), payments: { count: 0, paid: 0, vat: 0 }, transfers: 0 };
   for (const v of invoices) {
     if (v.group === "payment") {
@@ -97,7 +108,9 @@ export function ledger(invoices: Invoice[]): Ledger {
       continue;
     }
     addTo((result.lines[v.group] ??= emptyLine()), v);
-    if (v.group !== "payroll") addTo(result.net, v, v.group === "credit" ? -1 : 1);
+    if (v.group !== "payroll") {
+      addTo(result.net, v, v.group === "credit" ? -1 : 1);
+    }
   }
   return result;
 }
@@ -105,13 +118,17 @@ export function ledger(invoices: Invoice[]): Ledger {
 export type Partner = Line & { rfc: string; name: string; /** Total de sus facturas en riesgo. */ atRisk: number };
 
 /** Totales por contraparte: proveedores si son recibidas, clientes si son emitidas. Primero los de más riesgo. */
-export function partners(invoices: Invoice[], direction: Direction, atRisk: Map<string, number> = new Map()): Partner[] {
+export function partners(invoices: Array<Invoice>, direction: Direction, atRisk: Map<string, number> = new Map()): Array<Partner> {
   const all = new Map<string, Partner>();
   for (const v of invoices) {
-    if (v.group === "payment" || v.group === "transfer" || v.group === "payroll") continue;
+    if (v.group === "payment" || v.group === "transfer" || v.group === "payroll") {
+      continue;
+    }
     const [rfc, name] = direction === "received" ? [v.issuer, v.issuerName] : [v.receiver, v.receiverName];
     let partner = all.get(rfc);
-    if (!partner) all.set(rfc, (partner = { rfc, name, atRisk: atRisk.get(rfc) ?? 0, ...emptyLine() }));
+    if (!partner) {
+      all.set(rfc, (partner = { rfc, name, atRisk: atRisk.get(rfc) ?? 0, ...emptyLine() }));
+    }
     addTo(partner, v, v.group === "credit" ? -1 : 1);
   }
   return [...all.values()].toSorted((a, b) => b.atRisk - a.atRisk || b.total - a.total);
@@ -119,11 +136,11 @@ export function partners(invoices: Invoice[], direction: Direction, atRisk: Map<
 
 export type Review = { id: string; problem: Problem; invoice: Invoice | null; file: string; gap: number };
 
-const ORDER: Problem["kind"][] = ["total", "subtotal", "discount", "rate", "unstamped", "duplicate", "unreadable"];
+const ORDER: Array<Problem["kind"]> = ["total", "subtotal", "discount", "rate", "unstamped", "duplicate", "unreadable"];
 
 /** Todo lo que conviene mirar a mano. Los archivos ilegibles salen siempre: no se sabe de quién son. */
-export function review(invoices: Invoice[], duplicates: Duplicate[], unread: Unread[], filter: Filter): Review[] {
-  const list: Review[] = [];
+export function review(invoices: Array<Invoice>, duplicates: Array<Duplicate>, unread: Array<Unread>, filter: Filter): Array<Review> {
+  const list: Array<Review> = [];
   const add = (v: Invoice) => {
     for (const [i, problem] of v.problems.entries()) {
       list.push({ id: `${v.id}-${i}`, problem, invoice: v, file: v.file, gap: problem.kind === "total" ? v.gap : 0 });
@@ -142,15 +159,15 @@ export function review(invoices: Invoice[], duplicates: Duplicate[], unread: Unr
 
 export type Report = {
   filter: Filter;
-  invoices: Invoice[];
+  invoices: Array<Invoice>;
   ledger: Ledger;
-  partners: Partner[];
+  partners: Array<Partner>;
   risks: Risks;
   /** Facturas canceladas de la selección. No entran en los totales. */
-  cancelled: Invoice[];
+  cancelled: Array<Invoice>;
   /** Cuántas facturas de la selección aparecen en los metadatos del SAT. */
   checkedStatus: number;
-  review: Review[];
+  review: Array<Review>;
 };
 
 /** Sin `blacklist` no se revisa la lista 69-B: quien llama debe decirlo. */
