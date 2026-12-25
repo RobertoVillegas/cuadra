@@ -1,8 +1,8 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import type { Plugin } from "vite";
 
-// El navegador solo deja hablar con el propio sitio: es lo que respalda que las facturas no salen de aquí.
+// The browser only lets the page talk to its own site: this is what backs the promise that invoices never leave.
 const POLICY = [
   "default-src 'none'",
   "script-src 'self' 'wasm-unsafe-eval'",
@@ -20,10 +20,10 @@ const HEADERS = {
   "Referrer-Policy": "no-referrer",
 };
 
-// `no-transform` evita que Cloudflare agregue su script de analítica a la página.
+// `no-transform` keeps Cloudflare from adding its analytics script to the page.
 const PAGE = "/\n  Cache-Control: public, max-age=0, must-revalidate, no-transform";
 
-/** La política va en el HTML y en `_headers`: el worker no hereda la del HTML, necesita la del servidor. */
+/** The policy goes in the HTML and in `_headers`: workers don't inherit the one in the HTML, they need the server's. */
 const policy = (): Plugin => ({
   name: "cuadra-policy",
   apply: "build",
@@ -42,10 +42,10 @@ const policy = (): Plugin => ({
 
 export default defineConfig({
   plugins: [react(), policy()],
-  // Sin archivos incrustados: la política no admite `data:`.
+  // No inlined files: the policy doesn't allow `data:`.
   build: { assetsInlineLimit: 0 },
   worker: { format: "es" },
   server: { port: 3220, strictPort: true },
   preview: { port: 3221, strictPort: true, headers: HEADERS },
   test: { include: ["tests/**/*.test.ts"] },
-} as Parameters<typeof defineConfig>[0]);
+});

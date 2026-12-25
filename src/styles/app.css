@@ -30,7 +30,7 @@ body {
   text-overflow: ellipsis;
 }
 
-/* Controles */
+/* Controls */
 .btn {
   position: relative;
   min-height: 36px;
@@ -117,7 +117,7 @@ input[type="search"]:focus-visible {
   }
 }
 
-/* Barra */
+/* Top bar */
 .top {
   display: flex;
   flex-wrap: wrap;
@@ -177,7 +177,7 @@ progress::-moz-progress-bar {
   background: var(--color-plate);
 }
 
-/* Inicio */
+/* Welcome */
 .welcome {
   display: grid;
   gap: var(--space-2xl);
@@ -247,7 +247,7 @@ progress::-moz-progress-bar {
   font-size: var(--text-md);
 }
 
-/* Filtros */
+/* Filters */
 .desk {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -315,7 +315,7 @@ progress::-moz-progress-bar {
   outline-offset: 2px;
 }
 
-/* El libro */
+/* Ledger tables */
 .ledger {
   width: 100%;
   border-collapse: collapse;
@@ -374,7 +374,7 @@ progress::-moz-progress-bar {
   color: var(--color-ink-2);
 }
 
-/* Riesgos */
+/* Risks */
 .off {
   color: var(--color-accent);
   font-weight: 500;
@@ -419,7 +419,7 @@ progress::-moz-progress-bar {
   color: var(--color-muted);
 }
 
-/* IVA */
+/* VAT */
 .vat {
   display: grid;
   gap: var(--space-md);
@@ -499,7 +499,7 @@ progress::-moz-progress-bar {
   }
 }
 
-/* Pestañas */
+/* Tabs */
 .tabs {
   display: flex;
   gap: var(--space-lg);
@@ -548,7 +548,7 @@ progress::-moz-progress-bar {
   font-weight: 500;
 }
 
-/* Listas largas */
+/* Virtual lists */
 .rows-head {
   position: sticky;
   top: 0;

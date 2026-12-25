@@ -15,8 +15,8 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "bench": "node scripts/bench.ts",
-    "motor": "bash scripts/motor.sh",
-    "lista": "node scripts/lista-69b.ts",
+    "engine": "bash scripts/build-engine.sh",
+    "blacklist": "node scripts/update-blacklist.ts",
     "check": "bun run format && bun run lint && bun run typecheck && bun run test && bun run build",
     "verify": "bun run check && bun run e2e"
   },

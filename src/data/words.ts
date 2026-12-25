@@ -1,6 +1,8 @@
-import type { Group, Problem } from "./invoice.ts";
+import type { Group, ProblemKind } from "./invoice.ts";
 import type { RiskKind } from "./risk.ts";
 import type { Direction } from "./summary.ts";
+
+// Every name the user reads, in Spanish.
 
 export const GROUP_NAME: Record<Group, string> = {
   pue: "Facturas de contado (PUE)",
@@ -20,7 +22,7 @@ export const GROUP_SHORT: Record<Group, string> = {
   payment: "Pago",
   transfer: "Traslado",
 };
-export const PROBLEM_NAME: Record<Problem["kind"], string> = {
+export const PROBLEM_NAME: Record<ProblemKind, string> = {
   total: "El total no cuadra",
   subtotal: "El subtotal no cuadra",
   discount: "El descuento no cuadra",
@@ -49,7 +51,7 @@ export const DIRECTION_NAME: Record<Direction, string> = { received: "Recibidas"
 export const PARTNERS_NAME: Record<Direction, string> = { received: "Proveedores", issued: "Clientes" };
 export const PARTNER_NAME: Record<Direction, string> = { received: "Proveedor", issued: "Cliente" };
 
-const MONTHS = [
+export const MONTH_NAMES = [
   "enero",
   "febrero",
   "marzo",
@@ -63,12 +65,14 @@ const MONTHS = [
   "noviembre",
   "diciembre",
 ];
-/** "2026-11" a "noviembre de 2026". */
-export const monthName = (month: string): string => `${MONTHS[Number(month.slice(5, 7)) - 1] ?? month} de ${month.slice(0, 4)}`;
-/** "2026-11-30" a "30 de noviembre de 2026". */
+/** "2026-11" to "noviembre de 2026". */
+export const monthName = (month: string): string => `${MONTH_NAMES[Number(month.slice(5, 7)) - 1] ?? month} de ${month.slice(0, 4)}`;
+/** "2026-11-30" to "30 de noviembre de 2026". */
 export const longDate = (date: string): string => `${Number(date.slice(8, 10))} de ${monthName(date)}`;
-/** "2026-11-05T10:00:00" a "05/11/2026". */
+/** "2026-11-05T10:00:00" to "05/11/2026". */
 export const shortDate = (date: string): string =>
   /^\d{4}-\d{2}-\d{2}/.test(date) ? `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}` : date;
-export const integer = new Intl.NumberFormat("es-MX");
-export const plural = (n: number, one: string, many: string): string => `${integer.format(n)} ${n === 1 ? one : many}`;
+
+const integer = new Intl.NumberFormat("es-MX");
+export const count = (value: number): string => integer.format(value);
+export const plural = (value: number, one: string, many: string): string => `${count(value)} ${value === 1 ? one : many}`;

@@ -1,188 +1,214 @@
-import type { Group } from "./invoice.ts";
 import { UNKNOWN_DATE } from "../reader/metadata.ts";
-import type { Line, Report } from "./summary.ts";
+import type { Invoice } from "./invoice.ts";
+import type { Risks } from "./risk.ts";
+import { counterpart, NET_GROUPS } from "./summary.ts";
+import type { Direction, Ledger, Line, Partner, Report, Review } from "./summary.ts";
 import { vatDue, vatDueWithoutRisk } from "./vat.ts";
-import type { Vat } from "./vat.ts";
-import { GROUP_NAME, GROUP_SHORT, PARTNER_NAME, PARTNERS_NAME, PROBLEM_NAME, RISK_NAME, shortDate, monthName } from "./words.ts";
+import type { VatMonth } from "./vat.ts";
+import { GROUP_NAME, GROUP_SHORT, monthName, PARTNER_NAME, PARTNERS_NAME, PROBLEM_NAME, RISK_NAME, shortDate } from "./words.ts";
 import type { Cell, Column, Sheet } from "./xlsx.ts";
+
+type Statuses = ReadonlyMap<string, string>;
 
 const text = (title: string, width = 14): Column => ({ title, width, type: "text" });
 const money = (title: string): Column => ({ title, width: 15, type: "money" });
-const count = (title: string): Column => ({ title, width: 10, type: "integer" });
+const integer = (title: string): Column => ({ title, width: 10, type: "integer" });
+const date = (title: string): Column => ({ title, width: 12, type: "date" });
 
-const LINE = [
-  money("Subtotal"),
-  money("Descuento"),
-  money("IVA"),
-  money("IEPS"),
-  money("Otros"),
-  money("Retenciones"),
-  money("Total"),
-  money("Diferencia"),
+const toPesos = (cents: number): number => cents / 100;
+
+const LINE_COLUMNS = ["Subtotal", "Descuento", "IVA", "IEPS", "Otros", "Retenciones", "Total", "Diferencia"].map(money);
+const lineCells = ({ subtotal, discount, vat, ieps, other, held, total, gap }: Line): Array<Cell> =>
+  [subtotal, discount, vat, ieps, other, held, total, gap].map(toPesos);
+
+const partyColumns = (direction: Direction): Array<Column> => {
+  const name = PARTNER_NAME[direction];
+  return [text(`RFC ${name.toLowerCase()}`, 16), text(name, 44)];
+};
+const partyCells = (invoice: Invoice, direction: Direction): Array<Cell> => {
+  const { rfc, name } = counterpart(invoice, direction);
+  return [rfc, name];
+};
+
+const risksSheet = ({ items }: Risks, direction: Direction): Sheet => ({
+  name: "Riesgos",
+  columns: [
+    text("Riesgo", 28),
+    text("Detalle", 70),
+    money("Deducción"),
+    money("IVA"),
+    date("Fecha"),
+    text("Folio"),
+    ...partyColumns(direction),
+    money("Total"),
+    text("UUID", 40),
+    text("Archivo", 44),
+  ],
+  rows: items.map(({ kind, detail, deduction, vat, invoice }) => [
+    RISK_NAME[kind],
+    detail,
+    toPesos(deduction),
+    toPesos(vat),
+    invoice.date,
+    invoice.folio,
+    ...partyCells(invoice, direction),
+    toPesos(invoice.total),
+    invoice.uuid,
+    invoice.file,
+  ]),
+});
+
+const VAT_COLUMNS: Array<[title: string, value: (month: VatMonth) => number]> = [
+  ["Cobrado", (m) => m.charged],
+  ["Te retuvieron", (m) => m.heldFromMe],
+  ["Pagado", (m) => m.paid],
+  ["Retuviste", (m) => m.heldByMe],
+  ["Retuviste el mes anterior", (m) => m.heldBefore],
+  ["Si acreditas todo", vatDue],
+  ["En riesgo", (m) => m.atRisk],
+  ["Sin el riesgo", vatDueWithoutRisk],
 ];
-const line = (l: Line): Array<Cell> => [l.subtotal, l.discount, l.vat, l.ieps, l.other, l.held, l.total, l.gap].map((cents) => cents / 100);
+const vatSheet = (months: Array<VatMonth>): Sheet => ({
+  name: "IVA por mes",
+  columns: [text("Mes", 20), ...VAT_COLUMNS.map(([title]) => money(title))],
+  rows: months.map((month) => [monthName(month.month), ...VAT_COLUMNS.map(([, value]) => toPesos(value(month)))]),
+});
 
-const ROWS: Array<Group> = ["pue", "ppd", "noMethod", "credit"];
+const blanks = (length: number): Array<Cell> => Array.from({ length }, () => null);
+const NET_NAME = "Facturas menos notas de crédito";
 
-/** El libro de Excel con lo mismo que se ve en pantalla. Importes en pesos. */
-export function workbook(
-  { filter, invoices, ledger, partners, risks, review }: Report,
-  statuses: ReadonlyMap<string, string>,
-  vat: Vat,
-): Array<Sheet> {
-  const satStatus = (uuid: string): string => {
-    const cancelled = statuses.get(uuid);
-    if (cancelled === undefined) {
-      return "Sin dato";
+function summarySheet({ lines, net, payments, transfers }: Ledger): Sheet {
+  const rows: Array<Array<Cell>> = [];
+  const add = (name: string, line: Line | undefined) => {
+    if (line) {
+      rows.push([name, line.count, ...lineCells(line)]);
     }
-    return cancelled === "" ? "Vigente" : cancelled === UNKNOWN_DATE ? "Cancelada" : `Cancelada el ${shortDate(cancelled)}`;
   };
-  const { direction } = filter;
-  const partner = PARTNER_NAME[direction];
-  const counterpart = (v: { issuer: string; issuerName: string; receiver: string; receiverName: string }): [string, string] =>
-    direction === "received" ? [v.issuer, v.issuerName] : [v.receiver, v.receiverName];
-  const blank: Array<Cell> = Array.from({ length: LINE.length }, () => null);
-  const NET = "Facturas menos notas de crédito";
-  const summary: Array<Array<Cell>> = ROWS.flatMap((g) =>
-    ledger.lines[g] ? [[GROUP_NAME[g], ledger.lines[g].count, ...line(ledger.lines[g])]] : [],
-  );
-  summary.push([NET, ledger.net.count, ...line(ledger.net)]);
-  if (ledger.lines.payroll) {
-    summary.push([GROUP_NAME.payroll, ledger.lines.payroll.count, ...line(ledger.lines.payroll)]);
+  for (const group of NET_GROUPS) {
+    add(GROUP_NAME[group], lines[group]);
   }
-  if (ledger.payments.count) {
-    const row: Array<Cell> = [GROUP_NAME.payment, ledger.payments.count, ...blank];
-    row[4] = ledger.payments.vat / 100;
-    row[8] = ledger.payments.paid / 100;
-    summary.push(row);
+  add(NET_NAME, net);
+  add(GROUP_NAME.payroll, lines.payroll);
+  if (payments.count) {
+    // Only the VAT and Total columns apply to payments.
+    const amounts = [...blanks(2), toPesos(payments.vat), ...blanks(3), toPesos(payments.paid), ...blanks(1)];
+    rows.push([GROUP_NAME.payment, payments.count, ...amounts]);
   }
-  if (ledger.transfers) {
-    summary.push([GROUP_NAME.transfer, ledger.transfers, ...blank]);
+  if (transfers) {
+    rows.push([GROUP_NAME.transfer, transfers, ...blanks(LINE_COLUMNS.length)]);
   }
+  return {
+    name: "Resumen",
+    columns: [text("Concepto", 34), integer("CFDI"), ...LINE_COLUMNS],
+    rows,
+    isBold: ([name]) => name === NET_NAME,
+  };
+}
 
+const partnersSheet = (partners: Array<Partner>, direction: Direction): Sheet => ({
+  name: PARTNERS_NAME[direction],
+  columns: [text("RFC", 16), text(PARTNER_NAME[direction], 44), integer("CFDI"), ...LINE_COLUMNS, money("En riesgo")],
+  rows: partners.map((partner) => [
+    partner.rfc,
+    partner.name,
+    partner.count,
+    ...lineCells(partner),
+    partner.atRisk ? toPesos(partner.atRisk) : null,
+  ]),
+});
+
+function describeStatus(cancelled: string | undefined): string {
+  if (cancelled === undefined) {
+    return "Sin dato";
+  }
+  if (cancelled === "") {
+    return "Vigente";
+  }
+  return cancelled === UNKNOWN_DATE ? "Cancelada" : `Cancelada el ${shortDate(cancelled)}`;
+}
+
+/** Payment complements have no currency of their own. */
+const NO_CURRENCY = "XXX";
+
+function invoiceCells(invoice: Invoice, direction: Direction, statuses: Statuses): Array<Cell> {
+  const { group, currency, subtotal, discount, vat, ieps, other, heldIsr, heldVat, heldOther, total } = invoice;
+  const hasCurrency = currency !== NO_CURRENCY;
   return [
-    {
-      name: "Riesgos",
-      columns: [
-        text("Riesgo", 28),
-        text("Detalle", 70),
-        money("Deducción"),
-        money("IVA"),
-        { title: "Fecha", width: 12, type: "date" },
-        text("Folio"),
-        text(`RFC ${partner.toLowerCase()}`, 16),
-        text(partner, 44),
-        money("Total"),
-        text("UUID", 40),
-        text("Archivo", 44),
-      ],
-      rows: risks.items.map(({ kind, detail, deduction, vat: tax, invoice: v }) => [
-        RISK_NAME[kind],
-        detail,
-        deduction / 100,
-        tax / 100,
-        v.date,
-        v.folio,
-        ...counterpart(v),
-        v.total / 100,
-        v.uuid,
-        v.file,
-      ]),
-    },
-    {
-      name: "IVA por mes",
-      columns: [
-        text("Mes", 20),
-        money("Cobrado"),
-        money("Te retuvieron"),
-        money("Pagado"),
-        money("Retuviste"),
-        money("Retuviste el mes anterior"),
-        money("Si acreditas todo"),
-        money("En riesgo"),
-        money("Sin el riesgo"),
-      ],
-      rows: vat.months.map((m) => [
-        monthName(m.month),
-        ...[m.charged, m.heldFromMe, m.paid, m.heldByMe, m.heldBefore, vatDue(m), m.atRisk, vatDueWithoutRisk(m)].map(
-          (cents) => cents / 100,
-        ),
-      ]),
-    },
-    { name: "Resumen", columns: [text("Concepto", 34), count("CFDI"), ...LINE], rows: summary, bold: (row) => row[0] === NET },
-    {
-      name: PARTNERS_NAME[direction],
-      columns: [text("RFC", 16), text(partner, 44), count("CFDI"), ...LINE, money("En riesgo")],
-      rows: partners.map((p) => [p.rfc, p.name, p.count, ...line(p), p.atRisk ? p.atRisk / 100 : null]),
-    },
-    {
-      name: "Facturas",
-      columns: [
-        { title: "Fecha", width: 12, type: "date" },
-        text("Folio"),
-        text(`RFC ${partner.toLowerCase()}`, 16),
-        text(partner, 44),
-        text("Tipo", 15),
-        text("Uso", 8),
-        text("Forma de pago", 14),
-        money("Subtotal"),
-        money("Descuento"),
-        money("IVA"),
-        money("IEPS"),
-        money("Otros"),
-        money("ISR retenido"),
-        money("IVA retenido"),
-        money("Otras retenciones"),
-        money("Total"),
-        money("Pagado (complemento)"),
-        text("Moneda", 9),
-        { title: "Tipo de cambio", width: 14, type: "rate" },
-        text("UUID", 40),
-        text("Estatus en el SAT", 24),
-        text("Por revisar", 60),
-        text("Archivo", 44),
-      ],
-      rows: (function* () {
-        for (const v of invoices) {
-          yield [
-            v.date,
-            v.folio,
-            ...counterpart(v),
-            GROUP_SHORT[v.group],
-            v.use,
-            v.form,
-            ...[v.subtotal, v.discount, v.vat, v.ieps, v.other, v.heldIsr, v.heldVat, v.heldOther, v.total].map((cents) => cents / 100),
-            v.group === "payment" ? v.paid / 100 : null,
-            v.currency === "XXX" ? "" : v.currency,
-            v.currency === "XXX" ? null : v.rate || null,
-            v.uuid,
-            satStatus(v.uuid),
-            v.problems.map((p) => p.detail).join(". "),
-            v.file,
-          ];
-        }
-      })(),
-    },
-    {
-      name: "Por revisar",
-      columns: [
-        text("Motivo", 26),
-        text("Detalle", 80),
-        money("Diferencia"),
-        { title: "Fecha", width: 12, type: "date" },
-        text("Folio"),
-        text(`RFC ${partner.toLowerCase()}`, 16),
-        text(partner, 44),
-        text("UUID", 40),
-        text("Archivo", 44),
-      ],
-      rows: review.map(({ problem, invoice, file, gap }) => [
-        PROBLEM_NAME[problem.kind],
-        problem.detail,
-        gap ? gap / 100 : null,
-        ...(invoice ? [invoice.date, invoice.folio, ...counterpart(invoice), invoice.uuid] : ["", "", "", "", ""]),
-        file,
-      ]),
-    },
+    invoice.date,
+    invoice.folio,
+    ...partyCells(invoice, direction),
+    GROUP_SHORT[group],
+    invoice.use,
+    invoice.form,
+    ...[subtotal, discount, vat, ieps, other, heldIsr, heldVat, heldOther, total].map(toPesos),
+    group === "payment" ? toPesos(invoice.paid) : null,
+    hasCurrency ? currency : "",
+    hasCurrency ? invoice.rate || null : null,
+    invoice.uuid,
+    describeStatus(statuses.get(invoice.uuid)),
+    invoice.problems.map(({ detail }) => detail).join(". "),
+    invoice.file,
+  ];
+}
+
+/** One row at a time: a year of invoices never sits twice in memory. */
+function* invoiceRows(invoices: Array<Invoice>, direction: Direction, statuses: Statuses): Generator<Array<Cell>> {
+  for (const invoice of invoices) {
+    yield invoiceCells(invoice, direction, statuses);
+  }
+}
+
+const invoicesSheet = (invoices: Array<Invoice>, direction: Direction, statuses: Statuses): Sheet => ({
+  name: "Facturas",
+  columns: [
+    date("Fecha"),
+    text("Folio"),
+    ...partyColumns(direction),
+    text("Tipo", 15),
+    text("Uso", 8),
+    text("Forma de pago", 14),
+    ...["Subtotal", "Descuento", "IVA", "IEPS", "Otros", "ISR retenido", "IVA retenido", "Otras retenciones", "Total"].map(money),
+    money("Pagado (complemento)"),
+    text("Moneda", 9),
+    { title: "Tipo de cambio", width: 14, type: "rate" },
+    text("UUID", 40),
+    text("Estatus en el SAT", 24),
+    text("Por revisar", 60),
+    text("Archivo", 44),
+  ],
+  rows: invoiceRows(invoices, direction, statuses),
+});
+
+const reviewSheet = (reviews: Array<Review>, direction: Direction): Sheet => ({
+  name: "Por revisar",
+  columns: [
+    text("Motivo", 26),
+    text("Detalle", 80),
+    money("Diferencia"),
+    date("Fecha"),
+    text("Folio"),
+    ...partyColumns(direction),
+    text("UUID", 40),
+    text("Archivo", 44),
+  ],
+  rows: reviews.map(({ problem, invoice, file, gap }) => [
+    PROBLEM_NAME[problem.kind],
+    problem.detail,
+    gap ? toPesos(gap) : null,
+    ...(invoice ? [invoice.date, invoice.folio, ...partyCells(invoice, direction), invoice.uuid] : ["", "", "", "", ""]),
+    file,
+  ]),
+});
+
+/** The Excel file, with the same things shown on screen. Amounts are in pesos. */
+export function workbook({ filter, invoices, ledger, partners, risks, review }: Report, statuses: Statuses, months: Array<VatMonth>) {
+  const { direction } = filter;
+  return [
+    risksSheet(risks, direction),
+    vatSheet(months),
+    summarySheet(ledger),
+    partnersSheet(partners, direction),
+    invoicesSheet(invoices, direction, statuses),
+    reviewSheet(review, direction),
   ];
 }

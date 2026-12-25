@@ -1,6 +1,6 @@
 namespace cuadra
 
-const FACTURA: str = """
+const INVOICE: str = """
 <?xml version="1.0" encoding="UTF-8"?>
 <cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" Version="4.0" Serie="A" Folio="7" Fecha="2026-12-01T10:00:00" SubTotal="1000.00" Descuento="100.00" Moneda="MXN" Total="1031.00" TipoDeComprobante="I" MetodoPago="PUE" FormaPago="03">
 <cfdi:Emisor Rfc="AAA010101AAA" Nombre="CAF&#201; &amp; T&#xE9;"/>
@@ -17,7 +17,7 @@ const FACTURA: str = """
 
 fn of(s: str) -> Doc { read_or_broken(std.bytes.of_str(s)) }
 
-test "importes a millonesimas" {
+test "amounts to millionths" {
     assert micros(b"116.58") == .Some(116_580_000)
     assert micros(b"-0.5") == .Some(-500_000)
     assert micros(b"7") == .Some(7_000_000)
@@ -30,50 +30,50 @@ test "importes a millonesimas" {
     assert micros(b"1.2.3") == .None
 }
 
-test "una factura completa" {
-    let d = of(FACTURA)
+test "a whole invoice" {
+    let d = of(INVOICE)
     assert d.status == OK
-    assert d.subtotal == 1_000_000_000 && d.descuento == 100_000_000 && d.total == 1_031_000_000
-    assert d.conceptos == 1_000_000_000 && d.desc_conceptos == 100_000_000 && d.n_conceptos == 2
-    assert d.iva == 144_000_000 && d.ieps == 50_000_000 && d.ret_isr == 90_000_000
-    assert d.locales == 27_000_000
+    assert d.subtotal == 1_000_000_000 && d.discount == 100_000_000 && d.total == 1_031_000_000
+    assert d.items == 1_000_000_000 && d.item_discounts == 100_000_000 && d.item_count == 2
+    assert d.vat == 144_000_000 && d.ieps == 50_000_000 && d.held_isr == 90_000_000
+    assert d.local == 27_000_000
     assert d.uuid == "ABCDEF01-0000-4000-8000-000000000001"
-    assert d.emisor == "AAA010101AAA" && d.emisor_nombre == "CAFÉ & Té"
-    assert d.receptor_nombre == "\"EL\" CLIENTE"
+    assert d.issuer == "AAA010101AAA" && d.issuer_name == "CAFÉ & Té"
+    assert d.receiver_name == "\"EL\" CLIENTE"
 }
 
-test "los nodos de nomina y los pagos no se confunden con la factura" {
-    let nomina = of("""
+test "payroll and payment nodes aren't mistaken for the invoice's" {
+    let payroll = of("""
 <c:Comprobante Version="4.0" TipoDeComprobante="N"><c:Emisor Rfc="AAA"/><c:Receptor Rfc="BBB"/><c:Complemento><n:Nomina><n:Emisor Rfc="CCC"/><n:Receptor Rfc="DDD"/></n:Nomina></c:Complemento></c:Comprobante>
 """)
-    assert nomina.emisor == "AAA" && nomina.receptor == "BBB"
+    assert payroll.issuer == "AAA" && payroll.receiver == "BBB"
     let v2 = of("""
 <c:Comprobante Version="4.0"><c:Complemento><p:Pagos><p:Totales MontoTotalPagos="116" TotalTrasladosImpuestoIVA16="16"/><p:Pago Monto="116"/></p:Pagos></c:Complemento></c:Comprobante>
 """)
-    assert v2.pagado == 116_000_000 && v2.pago_iva == 16_000_000
+    assert v2.paid == 116_000_000 && v2.paid_vat == 16_000_000
     let v1 = of("""
 <c:Comprobante Version="3.3"><c:Complemento><p:Pagos><p:Pago Monto="10" TipoCambioP="20"/><p:Pago Monto="5"/></p:Pagos></c:Complemento></c:Comprobante>
 """)
-    assert v1.pagado == 205_000_000
+    assert v1.paid == 205_000_000
 }
 
-test "que factura liquida cada pago, y como se pago" {
+test "which invoice each payment settles, and how it was paid" {
     let d = of("""
 <c:Comprobante Version="4.0"><c:Conceptos><c:Concepto ClaveProdServ="15101514" Importe="1"/><c:Concepto ClaveProdServ="15101500"/></c:Conceptos><c:Complemento><p:Pagos><p:Totales MontoTotalPagos="330"/><p:Pago Monto="100" FormaDePagoP="01"><p:DoctoRelacionado IdDocumento="ab-1" ImpPagado="60"/><p:DoctoRelacionado ImpPagado="40.5" IdDocumento="ab-2"><p:ImpuestosDR/></p:DoctoRelacionado></p:Pago><p:Pago Monto="10" TipoCambioP="20"><p:DoctoRelacionado IdDocumento="ab-3"/></p:Pago></p:Pagos><x:Otro><x:Nodo><x:DoctoRelacionado IdDocumento="no"/></x:Nodo></x:Otro></c:Complemento></c:Comprobante>
 """)
-    assert d.liquida == "AB-1,60000000,01,100000000,,,;AB-2,40500000,01,100000000,,,;AB-3,10000000,,200000000,,,;"
-    assert d.n_combustible == 1 && d.pagado == 330_000_000
+    assert d.settles == "AB-1,60000000,01,100000000,,,;AB-2,40500000,01,100000000,,,;AB-3,10000000,,200000000,,,;"
+    assert d.fuel_items == 1 && d.paid == 330_000_000
 }
 
-test "el IVA de cada pago, en pesos y con su fecha" {
+test "the VAT of each payment, in pesos and with its date" {
     let d = of("""
 <c:Comprobante Version="4.0"><c:CfdiRelacionados TipoRelacion="01"><c:CfdiRelacionado UUID="aa-1"/><c:CfdiRelacionado UUID="aa-2"/></c:CfdiRelacionados><c:Complemento><p:Pagos><p:Pago FechaPago="2025-03-01T12:00:00" Monto="2000" TipoCambioP="1" FormaDePagoP="03"><p:DoctoRelacionado IdDocumento="u-1" ImpPagado="116" EquivalenciaDR="0.0580000000" ObjetoImpDR="02"><p:ImpuestosDR><p:RetencionesDR><p:RetencionDR ImpuestoDR="002" ImporteDR="5.80"/><p:RetencionDR ImpuestoDR="001" ImporteDR="9"/></p:RetencionesDR><p:TrasladosDR><p:TrasladoDR ImpuestoDR="002" ImporteDR="11.60"/><p:TrasladoDR ImpuestoDR="003" ImporteDR="7"/></p:TrasladosDR></p:ImpuestosDR></p:DoctoRelacionado><p:DoctoRelacionado IdDocumento="u-2" ImpPagado="1" ObjetoImpDR="01"/></p:Pago></p:Pagos></c:Complemento></c:Comprobante>
 """)
-    assert d.liquida == "U-1,116000000,03,2000000000,2025-03-01,200000000,100000000;U-2,1000000,03,2000000000,2025-03-01,0,0;"
-    assert d.relacionados == "AA-1;AA-2;"
+    assert d.settles == "U-1,116000000,03,2000000000,2025-03-01,200000000,100000000;U-2,1000000,03,2000000000,2025-03-01,0,0;"
+    assert d.related == "AA-1;AA-2;"
 }
 
-test "lo que no se puede leer se dice" {
+test "what can't be read is reported" {
     assert of("<retenciones:Retenciones Version=\"2.0\"/>").status == NOT_CFDI
     assert of("<Comprobante version=\"3.2\"/>").status == OLD_VERSION
     assert of("<Comprobante Version=\"4.0\" Total=\"mil\"/>").status == BAD_AMOUNT
@@ -93,8 +93,8 @@ fn pack(mut out: std.bytes.Bytes, method: u32, crc: u32, size: u64, stored: [u8]
     out.push_bytes(stored)
 }
 
-test "un lote con deflate, sin comprimir y con danos" {
-    let xml_bytes = std.bytes.of_str(FACTURA)
+test "a batch with deflated, stored and damaged files" {
+    let xml_bytes = std.bytes.of_str(INVOICE)
     let crc = std.hash.crc32(xml_bytes)
     let small = std.compress.deflate.deflate(xml_bytes)
     let data = std.bytes.Bytes.new()
@@ -114,15 +114,15 @@ test "un lote con deflate, sin comprimir y con danos" {
     assert nums[NUMS + 3] == 1_031_000_000.0
 }
 
-test "un archivo cortado nunca truena ni pasa por bueno" (seed: u64, mut random: std.Tape) {
-    let b = std.bytes.of_str(FACTURA)
-    let end = FACTURA.trim().len()
+test "a file cut short never crashes nor passes as good" (seed: u64, mut random: std.Tape) {
+    let b = std.bytes.of_str(INVOICE)
+    let end = INVOICE.trim().len()
     let cut = random.pick(end)
     assert read_or_broken(b[0..cut]).status != OK
 }
 
-test "bytes al azar en medio del XML no truenan" (seed: u64, mut random: std.Tape) {
-    let b = std.bytes.of_str(FACTURA)
+test "random bytes inside the XML never crash" (seed: u64, mut random: std.Tape) {
+    let b = std.bytes.of_str(INVOICE)
     for _ in 0..random.pick(6) + 1 {
         let at = random.pick(b.len())
         b[at] = random.pick(256).to_u8()

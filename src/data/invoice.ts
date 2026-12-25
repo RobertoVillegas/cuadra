@@ -1,34 +1,28 @@
 import { STATUS } from "../reader/row.ts";
 import type { Row } from "../reader/row.ts";
 
-/** Cómo entra cada CFDI a las cuentas. */
+/** How each CFDI enters the books. */
 export type Group = "pue" | "ppd" | "noMethod" | "credit" | "payroll" | "payment" | "transfer";
 
-export type Problem =
-  | { kind: "unreadable"; detail: string }
-  | { kind: "duplicate"; detail: string }
-  | { kind: "total"; detail: string }
-  | { kind: "subtotal"; detail: string }
-  | { kind: "discount"; detail: string }
-  | { kind: "rate"; detail: string }
-  | { kind: "unstamped"; detail: string };
+export type ProblemKind = "unreadable" | "duplicate" | "total" | "subtotal" | "discount" | "rate" | "unstamped";
+export type Problem = { kind: ProblemKind; detail: string };
 
-/** Una factura liquidada por un complemento de pago. */
+/** One invoice settled by a payment complement. */
 export type Settlement = {
   uuid: string;
-  /** Millonésimas, en la moneda de la factura. */
+  /** Millionths, in the invoice's currency. */
   amount: number;
   form: string;
-  /** Centavos de peso del pago completo. */
+  /** The whole payment, in cents of a peso. */
   pesos: number;
-  /** "2025-03-01", o vacío. */
+  /** "2025-03-01", or empty. */
   date: string;
-  /** IVA de esta parte, en centavos de peso. `null` si el complemento no lo desglosa. */
+  /** This part's VAT, in cents of a peso. `null` when the complement doesn't itemize it. */
   vat: number | null;
   held: number | null;
 };
 
-/** Una factura con sus importes en centavos de peso. */
+/** An invoice with its amounts in cents of a peso. */
 export type Invoice = {
   id: number;
   file: string;
@@ -41,7 +35,7 @@ export type Invoice = {
   form: string;
   use: string;
   currency: string;
-  /** Pesos por unidad de la moneda. */
+  /** Pesos per unit of its currency. */
   rate: number;
   issuer: string;
   issuerName: string;
@@ -51,121 +45,140 @@ export type Invoice = {
   discount: number;
   vat: number;
   ieps: number;
-  /** Impuestos locales, otros trasladados y cargos de aerolínea. */
+  /** Local taxes, other transferred taxes and airline charges. */
   other: number;
   heldIsr: number;
   heldVat: number;
   heldOther: number;
   total: number;
-  /** Lo que le sobra o le falta al total frente a sus partes. */
+  /** How far the total is from the sum of its parts. */
   gap: number;
   paid: number;
   paidVat: number;
-  /** Total en millonésimas de su propia moneda. */
+  /** The total in millionths of its own currency. */
   rawTotal: number;
   fuel: boolean;
   settles: Array<Settlement>;
-  /** UUID de las facturas a las que se refiere. */
+  /** UUIDs of the invoices it refers to. */
   related: Array<string>;
   problems: Array<Problem>;
 };
 
 const twoDecimals = new Intl.NumberFormat("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const exact = new Intl.NumberFormat("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
-export const money = (value: number): string => twoDecimals.format(value / 100 || 0);
+const upToSixDecimals = new Intl.NumberFormat("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+// `|| 0` turns -0 into 0.
+export const money = (cents: number): string => twoDecimals.format(cents / 100 || 0);
+const exactMoney = (micros: number): string => `$${upToSixDecimals.format(micros / 1e6)}`;
 
-const digits = new Map<string, number>();
-/** Decimales que usa cada moneda: 2 el peso, 0 el yen. */
-function decimals(currency: string): number {
-  let n = digits.get(currency);
-  if (n === undefined) {
-    try {
-      n = new Intl.NumberFormat("es-MX", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
-    } catch {
-      n = 2;
-    }
-    digits.set(currency, n);
+const DEFAULT_DECIMALS = 2;
+const decimalsByCurrency = new Map<string, number>();
+/** Decimals each currency uses: 2 for the peso, 0 for the yen. */
+function decimalsOf(currency: string): number {
+  const known = decimalsByCurrency.get(currency);
+  if (known !== undefined) {
+    return known;
   }
-  return n;
+  let decimals = DEFAULT_DECIMALS;
+  try {
+    decimals = new Intl.NumberFormat("es-MX", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? DEFAULT_DECIMALS;
+  } catch {
+    // Not a currency code.
+  }
+  decimalsByCurrency.set(currency, decimals);
+  return decimals;
 }
 
-const UNREADABLE: Record<number, string> = {
-  [STATUS.notCfdi]: "No es una factura CFDI",
-  [STATUS.oldVersion]: "Es de una versión anterior a la 3.3",
-  [STATUS.brokenXml]: "El XML está dañado o incompleto",
-  [STATUS.badAmount]: "Trae un importe que no es un número válido",
-  [STATUS.badZip]: "Se dañó dentro del ZIP",
+const UNREADABLE = new Map<number, string>([
+  [STATUS.notCfdi, "No es una factura CFDI"],
+  [STATUS.oldVersion, "Es de una versión anterior a la 3.3"],
+  [STATUS.brokenXml, "El XML está dañado o incompleto"],
+  [STATUS.badAmount, "Trae un importe que no es un número válido"],
+  [STATUS.badZip, "Se dañó dentro del ZIP"],
+]);
+
+/** `null` when the file was read without trouble. */
+export const unreadableReason = ({ status }: Row): string | null => UNREADABLE.get(status) ?? null;
+
+const GROUP_BY_TYPE = new Map<string, Group>([
+  ["E", "credit"],
+  ["N", "payroll"],
+  ["P", "payment"],
+  ["T", "transfer"],
+]);
+const GROUP_BY_METHOD = new Map<string, Group>([
+  ["PUE", "pue"],
+  ["PPD", "ppd"],
+]);
+
+const microsToCents = (micros: number): number => Math.round(micros / 1e4);
+
+/** The fields come from the XML, so a malformed one must not spread as `NaN`. */
+const toNumber = (text: string | undefined): number => Number(text) || 0;
+
+const readSettlement = (text: string): Settlement => {
+  const [uuid = "", amount, form = "", pesos, date = "", vat, held] = text.split(",");
+  return {
+    uuid,
+    amount: toNumber(amount),
+    form,
+    pesos: microsToCents(toNumber(pesos)),
+    date,
+    vat: vat ? microsToCents(toNumber(vat)) : null,
+    held: held ? microsToCents(toNumber(held)) : null,
+  };
 };
 
-const GROUPS: Record<string, Group> = { E: "credit", N: "payroll", P: "payment", T: "transfer" };
+const readList = (text: string): Array<string> => (text ? text.split(";").slice(0, -1) : []);
 
-const NONE: Array<Settlement> = [];
-const NO_UUIDS: Array<string> = [];
-const readSettles = (text: string): Array<Settlement> =>
-  text
-    .split(";")
-    .slice(0, -1)
-    .map((part) => {
-      const [uuid = "", amount, form = "", pesos, date = "", vat, held] = part.split(",");
-      const cents = (micros: string | undefined) => Math.round((Number(micros) || 0) / 1e4);
-      return {
-        uuid,
-        amount: Number(amount) || 0,
-        form,
-        pesos: cents(pesos),
-        date,
-        vat: vat ? cents(vat) : null,
-        held: held ? cents(held) : null,
-      };
-    });
+type Rounding = (micros: number) => number;
 
-/** `null` si el archivo se leyó bien. */
-export const unreadable = (row: Row): string | null => UNREADABLE[row.status] ?? null;
+/** Airlines put the airport tax sometimes inside the line items and sometimes outside: count it only if it's missing. */
+function reconcile(row: Row, round: Rounding): { parts: number; charges: number; gap: number } {
+  const taxes = row.vat + row.ieps + row.otherTaxes + row.local;
+  const held = row.heldIsr + row.heldVat + row.heldIeps + row.heldLocal;
+  const parts = row.subtotal - row.discount + taxes - held;
+  const total = round(row.total);
+  const charges = round(parts) !== total && round(parts + row.charges) === total ? row.charges : 0;
+  return { parts, charges, gap: total - round(parts + charges) };
+}
 
-export function toInvoice(row: Row, id: number, file: string): Invoice {
+function findProblems(row: Row, { parts, gap }: { parts: number; gap: number }, round: Rounding, hasRate: boolean): Array<Problem> {
   const problems: Array<Problem> = [];
-  const foreign = row.currency !== "MXN" && row.currency !== "XXX" && row.currency !== "";
-  const rate = foreign ? row.rate / 1e6 : 1;
-  const cents = (micros: number) => Math.round((micros * rate) / 1e4) || 0;
-  const unit = 10 ** (6 - decimals(row.currency));
-  const round = (micros: number) => Math.round(micros / unit) * unit;
-  const show = (micros: number) => `$${exact.format(micros / 1e6)}`;
+  const differ = (kind: ProblemKind, name: string, stated: number, sum: number) =>
+    problems.push({ kind, detail: `${name} dice ${exactMoney(stated)} y los conceptos suman ${exactMoney(sum)}` });
 
-  const parts =
-    row.subtotal -
-    row.discount +
-    row.vat +
-    row.ieps +
-    row.otherTaxes +
-    row.local -
-    row.heldIsr -
-    row.heldVat -
-    row.heldIeps -
-    row.heldLocal;
-  // Las aerolíneas ponen la TUA a veces fuera y a veces dentro de los conceptos.
-  const charges = round(parts) !== round(row.total) && round(parts + row.charges) === round(row.total) ? row.charges : 0;
-  const gap = round(row.total) - round(parts + charges);
-
-  if (foreign && !rate) {
+  if (!hasRate) {
     problems.push({ kind: "rate", detail: `Está en ${row.currency} y no dice el tipo de cambio, así que no se suma` });
   }
   if (gap) {
-    problems.push({ kind: "total", detail: `El total dice ${show(row.total)} y sus partes suman ${show(round(parts))}` });
+    problems.push({ kind: "total", detail: `El total dice ${exactMoney(row.total)} y sus partes suman ${exactMoney(round(parts))}` });
   }
   if (round(row.items) !== round(row.subtotal)) {
-    problems.push({ kind: "subtotal", detail: `El subtotal dice ${show(row.subtotal)} y los conceptos suman ${show(row.items)}` });
+    differ("subtotal", "El subtotal", row.subtotal, row.items);
   }
   if (round(row.itemDiscounts) !== round(row.discount)) {
-    problems.push({ kind: "discount", detail: `El descuento dice ${show(row.discount)} y los conceptos suman ${show(row.itemDiscounts)}` });
+    differ("discount", "El descuento", row.discount, row.itemDiscounts);
   }
   if (!row.uuid) {
     problems.push({ kind: "unstamped", detail: "No trae el timbre del SAT (UUID)" });
   }
+  return problems;
+}
+
+/** Payment complements use XXX: they have no currency of their own. */
+const isPesos = (currency: string) => currency === "MXN" || currency === "XXX" || currency === "";
+
+export function toInvoice(row: Row, id: number, file: string): Invoice {
+  const rate = isPesos(row.currency) ? 1 : row.rate / 1e6;
+  const toCents = (micros: number) => microsToCents(micros * rate) || 0;
+  const unit = 10 ** (6 - decimalsOf(row.currency));
+  const round: Rounding = (micros) => Math.round(micros / unit) * unit;
+  const { parts, charges, gap } = reconcile(row, round);
 
   return {
     id,
     file,
-    group: GROUPS[row.type] ?? (row.method === "PUE" ? "pue" : row.method === "PPD" ? "ppd" : "noMethod"),
+    group: GROUP_BY_TYPE.get(row.type) ?? GROUP_BY_METHOD.get(row.method) ?? "noMethod",
     version: row.version,
     uuid: row.uuid,
     date: row.date,
@@ -179,23 +192,23 @@ export function toInvoice(row: Row, id: number, file: string): Invoice {
     issuerName: row.issuerName,
     receiver: row.receiver.toUpperCase(),
     receiverName: row.receiverName,
-    subtotal: cents(row.subtotal),
-    discount: cents(row.discount),
-    vat: cents(row.vat),
-    ieps: cents(row.ieps),
-    other: cents(row.otherTaxes + row.local + charges),
-    heldIsr: cents(row.heldIsr),
-    heldVat: cents(row.heldVat),
-    heldOther: cents(row.heldIeps + row.heldLocal),
-    total: cents(row.total),
-    gap: cents(gap),
-    // El complemento de pago ya viene en pesos.
-    paid: Math.round(row.paid / 1e4),
-    paidVat: Math.round(row.paidVat / 1e4),
+    subtotal: toCents(row.subtotal),
+    discount: toCents(row.discount),
+    vat: toCents(row.vat),
+    ieps: toCents(row.ieps),
+    other: toCents(row.otherTaxes + row.local + charges),
+    heldIsr: toCents(row.heldIsr),
+    heldVat: toCents(row.heldVat),
+    heldOther: toCents(row.heldIeps + row.heldLocal),
+    total: toCents(row.total),
+    gap: toCents(gap),
+    // Payment complements already come in pesos.
+    paid: microsToCents(row.paid),
+    paidVat: microsToCents(row.paidVat),
     rawTotal: row.total,
     fuel: row.fuelItems > 0,
-    settles: row.settles ? readSettles(row.settles) : NONE,
-    related: row.related ? row.related.split(";").slice(0, -1) : NO_UUIDS,
-    problems,
+    settles: readList(row.settles).map(readSettlement),
+    related: readList(row.related),
+    problems: findProblems(row, { parts, gap }, round, rate > 0),
   };
 }

@@ -1,162 +1,174 @@
 import type { Blacklist } from "./blacklist.ts";
-import type { Invoice } from "./invoice.ts";
+import type { Invoice, Settlement } from "./invoice.ts";
 import type { Library } from "./library.ts";
-import { CASH, CASH_LIMIT, findRisks, refunded, RISK_LEVEL, settlements } from "./risk.ts";
-import type { Settled } from "./risk.ts";
+import { CASH_LIMIT, findRisks, RISK_LEVEL } from "./risk.ts";
+import { CASH, refundedShare, settle } from "./settlement.ts";
+import type { Settlements } from "./settlement.ts";
 
-/** El IVA de un mes, en centavos. Cuenta cuando se paga, no cuando se factura (LIVA 1-B). */
+/** One month's VAT, in cents. It counts when it's paid, not when it's invoiced (LIVA 1-B). */
 export type VatMonth = {
   /** "2025-11". */
   month: string;
   charged: number;
-  /** Lo que tus clientes te retuvieron: se resta de lo que cobraste (LIVA 5-D). */
+  /** What your customers withheld: it's subtracted from what you charged (LIVA 5-D). */
   heldFromMe: number;
   paid: number;
-  /** Lo que retuviste a tus proveedores: no se acredita este mes (LIVA 5, fracción IV). */
+  /** What you withheld from your suppliers: it can't be credited this month (LIVA 5-IV). */
   heldByMe: number;
-  /** Lo que retuviste el mes anterior, que se acredita en este. */
+  /** What you withheld the month before, credited in this one. */
   heldBefore: number;
-  /** Parte de lo acreditable que viene de facturas en riesgo. */
+  /** The part of the credit that comes from invoices at risk. */
   atRisk: number;
   riskCount: number;
 };
 export type Vat = {
   months: Array<VatMonth>;
-  /** Pagos sin desglose de IVA cuya factura no está: no se pudieron contar. */
+  /** Payments that don't itemize their VAT and whose invoice is missing: they couldn't be counted. */
   unknownPayments: number;
-  /** Notas de crédito que no dicen a qué factura se refieren, o esa factura no está: se restaron completas. */
+  /** Credit notes that don't say which invoice they refer to, or it's missing: subtracted in full. */
   looseNotes: number;
 };
 
-/** Positivo: por pagar. Negativo: a favor. */
+/** Positive: to pay. Negative: in your favor. */
 export const vatDue = (m: VatMonth): number => m.charged - m.heldFromMe - (m.paid - m.heldByMe + m.heldBefore);
 export const vatDueWithoutRisk = (m: VatMonth): number => vatDue(m) + m.atRisk;
 
-function nextMonth(month: string): string {
-  const [year, n] = month.split("-").map(Number) as [number, number];
-  return n === 12 ? `${year + 1}-01` : `${year}-${String(n + 1).padStart(2, "0")}`;
+function monthAfter(month: string): string {
+  const [year = 0, number = 0] = month.split("-").map(Number);
+  return number === 12 ? `${year + 1}-01` : `${year}-${String(number + 1).padStart(2, "0")}`;
 }
 
-/** Qué parte de una nota de crédito devuelve IVA que ya se había pagado. El resto solo cancela lo que se debía. */
-function noteShare(note: Invoice, byUuid: Map<string, Invoice>, settled: Map<string, Settled>): number | null {
-  const related = note.related.map((uuid) => byUuid.get(uuid)).filter((v) => v !== undefined);
-  const total = related.reduce((sum, v) => sum + v.total, 0);
-  if (!total) {
+type Amounts = { vat: number; held: number };
+
+/** Adds movements up by month. */
+class VatBook {
+  readonly #months = new Map<string, VatMonth>();
+  /** Months with movements of their own. The one after a withholding doesn't count by itself. */
+  readonly #active = new Set<string>();
+
+  charge(month: string, { vat, held }: Amounts): void {
+    const entry = this.#activate(month);
+    entry.charged += vat;
+    entry.heldFromMe += held;
+  }
+
+  pay(month: string, { vat, held }: Amounts, isAtRisk: boolean): void {
+    const entry = this.#activate(month);
+    entry.paid += vat;
+    entry.heldByMe += held;
+    if (isAtRisk) {
+      entry.atRisk += vat - held;
+      entry.riskCount += vat > 0 ? 1 : 0;
+    }
+    if (held) {
+      const next = this.#at(monthAfter(month));
+      next.heldBefore += held;
+      next.atRisk += isAtRisk ? held : 0;
+    }
+  }
+
+  months(): Array<VatMonth> {
+    return [...this.#months.values()].filter(({ month }) => this.#active.has(month)).toSorted((a, b) => (a.month < b.month ? -1 : 1));
+  }
+
+  #activate(month: string): VatMonth {
+    this.#active.add(month);
+    return this.#at(month);
+  }
+
+  #at(month: string): VatMonth {
+    let entry = this.#months.get(month);
+    if (!entry) {
+      entry = { month, charged: 0, heldFromMe: 0, paid: 0, heldByMe: 0, heldBefore: 0, atRisk: 0, riskCount: 0 };
+      this.#months.set(month, entry);
+    }
+    return entry;
+  }
+}
+
+type InvoicesByUuid = ReadonlyMap<string, Invoice>;
+
+/** The part of a credit note that gives back VAT already paid. The rest only cancels what was owed. */
+function creditedShare(note: Invoice, byUuid: InvoicesByUuid, settlements: Settlements): number | null {
+  const related = note.related.flatMap((uuid) => byUuid.get(uuid) ?? []);
+  const total = related.reduce((sum, invoice) => sum + invoice.total, 0);
+  return total
+    ? related.reduce((sum, invoice) => sum + (invoice.total / total) * refundedShare(invoice, settlements.get(invoice.uuid)), 0)
+    : null;
+}
+
+/** Version 1.0 complements don't itemize VAT: take it in proportion from the invoice. `null` when it isn't there. */
+function amountsOf({ vat, held, amount }: Settlement, invoice: Invoice | undefined): Amounts | null {
+  if (vat !== null && held !== null) {
+    return { vat, held };
+  }
+  if (!invoice?.rawTotal) {
     return null;
   }
-  return related.reduce((sum, v) => sum + (v.total / total) * refunded(v, settled.get(v.uuid)), 0);
+  const share = amount / invoice.rawTotal;
+  return { vat: Math.round(invoice.vat * share), held: Math.round(invoice.heldVat * share) };
 }
 
 export function vatByMonth({ invoices, statuses }: Library, me: string, blacklist: Blacklist | null): Vat {
-  const isCancelled = (v: Invoice) => Boolean(statuses.get(v.uuid));
-  const valid = invoices.filter((v) => !isCancelled(v));
-  const settled = settlements(valid);
-  const byUuid = new Map<string, Invoice>();
-  for (const v of invoices) {
-    if (v.uuid && v.group !== "payment") {
-      byUuid.set(v.uuid, v);
-    }
-  }
+  const isCancelled = ({ uuid }: Invoice) => Boolean(statuses.get(uuid));
+  const settlements = settle(invoices.filter((invoice) => !isCancelled(invoice)));
+  const byUuid: InvoicesByUuid = new Map(
+    invoices.filter(({ uuid, group }) => uuid && group !== "payment").map((invoice) => [invoice.uuid, invoice]),
+  );
+  const received = invoices.filter(({ receiver, issuer }) => receiver === me && issuer !== me);
+  const atRisk = new Set(
+    findRisks(received, "received", settlements, { blacklist, statuses })
+      .items.filter(({ kind }) => RISK_LEVEL[kind] === "lost")
+      .map(({ invoice }) => invoice),
+  );
 
-  const received = invoices.filter((v) => v.receiver === me && v.issuer !== me);
-  const lost = new Set<Invoice>();
-  for (const { kind, invoice } of findRisks(received, "received", settled, { blacklist, statuses }).items) {
-    if (RISK_LEVEL[kind] === "lost") {
-      lost.add(invoice);
-    }
-  }
-
-  const months = new Map<string, VatMonth>();
-  const at = (month: string): VatMonth => {
-    let entry = months.get(month);
-    if (!entry) {
-      entry = { month, charged: 0, heldFromMe: 0, paid: 0, heldByMe: 0, heldBefore: 0, atRisk: 0, riskCount: 0 };
-      months.set(month, entry);
-    }
-    return entry;
-  };
-  const charge = (month: string, vat: number, held: number) => {
-    const m = at(month);
-    m.charged += vat;
-    m.heldFromMe += held;
-  };
-  /** Meses con movimiento propio: el siguiente a una retención no cuenta por sí solo. */
-  const active = new Set<string>();
-  const pay = (month: string, vat: number, held: number, risky: boolean) => {
-    const m = at(month);
-    m.paid += vat;
-    m.heldByMe += held;
-    if (risky) {
-      m.atRisk += vat - held;
-      if (vat > 0) {
-        m.riskCount++;
-      }
-    }
-    if (!held) {
+  const book = new VatBook();
+  const vat = { unknownPayments: 0, looseNotes: 0 };
+  const add = (month: string, amounts: Amounts, owner: Invoice, isAtRisk: boolean) => {
+    if (!amounts.vat && !amounts.held) {
       return;
     }
-    const next = at(nextMonth(month));
-    next.heldBefore += held;
-    if (risky) {
-      next.atRisk += held;
+    if (owner.issuer === me) {
+      book.charge(month, amounts);
+    } else {
+      book.pay(month, amounts, isAtRisk);
+    }
+  };
+  const addNote = (month: string, note: Invoice) => {
+    const share = creditedShare(note, byUuid, settlements);
+    vat.looseNotes += share === null ? 1 : 0;
+    const back = (amount: number) => -Math.round(amount * (share ?? 1));
+    add(month, { vat: back(note.vat), held: back(note.heldVat) }, note, atRisk.has(note));
+  };
+  const addPayment = (month: string, payment: Invoice) => {
+    const isBlacklisted = blacklist?.people.get(payment.issuer)?.status === "final";
+    for (const part of payment.settles) {
+      const invoice = byUuid.get(part.uuid);
+      const amounts = amountsOf(part, invoice);
+      if (!amounts) {
+        vat.unknownPayments++;
+        continue;
+      }
+      const isRisky = invoice ? atRisk.has(invoice) : isBlacklisted || (part.form === CASH && part.pesos > CASH_LIMIT);
+      add(part.date.slice(0, 7) || month, amounts, payment, isRisky || isCancelled(payment));
     }
   };
 
-  const result: Vat = { months: [], unknownPayments: 0, looseNotes: 0 };
-  for (const v of invoices) {
-    const mine = v.issuer === me;
-    if (!mine && v.receiver !== me) {
+  for (const invoice of invoices) {
+    const isMine = invoice.issuer === me;
+    // Sales you cancelled no longer cause VAT. Purchases that were cancelled are shown, as a risk.
+    const isVoid = isCancelled(invoice) && (isMine || invoice.group === "credit");
+    if (isVoid || (!isMine && invoice.receiver !== me)) {
       continue;
     }
-    const cancelled = isCancelled(v);
-    // Lo que cancelaste ya no causa IVA. Lo que te cancelaron sí se enseña, como riesgo.
-    if (cancelled && (mine || v.group === "credit")) {
-      continue;
-    }
-    const add = (month: string, vat: number, held: number, risky: boolean) => {
-      if (!vat && !held) {
-        return;
-      }
-      active.add(month);
-      if (mine) {
-        charge(month, vat, held);
-      } else {
-        pay(month, vat, held, risky);
-      }
-    };
-    const month = v.date.slice(0, 7);
-
-    if (v.group === "pue" || v.group === "noMethod") {
-      add(month, v.vat, v.heldVat, lost.has(v));
-    } else if (v.group === "credit") {
-      const share = noteShare(v, byUuid, settled);
-      if (share === null) {
-        result.looseNotes++;
-      }
-      add(month, -Math.round(v.vat * (share ?? 1)), -Math.round(v.heldVat * (share ?? 1)), lost.has(v));
-    } else if (v.group === "payment") {
-      for (const part of v.settles) {
-        const invoice = byUuid.get(part.uuid);
-        let { vat, held } = part;
-        if (vat === null || held === null) {
-          // Los complementos 1.0 no desglosan el IVA: se toma en proporción de la factura.
-          if (!invoice?.rawTotal) {
-            result.unknownPayments++;
-            continue;
-          }
-          const share = part.amount / invoice.rawTotal;
-          vat = Math.round(invoice.vat * share);
-          held = Math.round(invoice.heldVat * share);
-        }
-        const risky =
-          cancelled ||
-          (invoice
-            ? lost.has(invoice)
-            : blacklist?.people.get(v.issuer)?.status === "final" || (part.form === CASH && part.pesos > CASH_LIMIT));
-        add(part.date.slice(0, 7) || month, vat, held, risky);
-      }
+    const month = invoice.date.slice(0, 7);
+    if (invoice.group === "pue" || invoice.group === "noMethod") {
+      add(month, { vat: invoice.vat, held: invoice.heldVat }, invoice, atRisk.has(invoice));
+    } else if (invoice.group === "credit") {
+      addNote(month, invoice);
+    } else if (invoice.group === "payment") {
+      addPayment(month, invoice);
     }
   }
-  result.months = [...months.values()].filter((m) => active.has(m.month)).toSorted((a, b) => (a.month < b.month ? -1 : 1));
-  return result;
+  return { months: book.months(), ...vat };
 }

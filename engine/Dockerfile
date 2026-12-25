@@ -10,7 +10,7 @@ RUN set -eu; \
   echo "$sum  /tmp/blood.tar.gz" | sha256sum -c -; \
   mkdir /opt/blood && tar -xzf /tmp/blood.tar.gz -C /opt/blood && rm /tmp/blood.tar.gz; \
   ln -s /opt/blood/blood /usr/local/bin/blood
-# Deja el paquete xml en caché para compilar después sin red.
+# Caches the xml package, to compile without a network later.
 WORKDIR /cache
 COPY package.blood package.lock ./
 RUN blood pkg fetch

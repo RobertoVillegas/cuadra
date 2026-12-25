@@ -1,146 +1,153 @@
 import type { Blacklist, Standing } from "../src/data/blacklist.ts";
+import { MONTH_NAMES } from "../src/data/words.ts";
 
-/** Un CSV con comillas y saltos de línea dentro de los campos. */
-export function csv(text: string): Array<Array<string>> {
-  const rows: Array<Array<string>> = [[]];
+/** A CSV with quotes, and line breaks inside its fields. */
+export function parseCsv(text: string): Array<Array<string>> {
+  const rows: Array<Array<string>> = [];
+  let row: Array<string> = [];
   let field = "";
-  let quoted = false;
+  let isQuoted = false;
+  const endRow = () => {
+    row.push(field.replace(/\r$/, ""));
+    rows.push(row);
+    row = [];
+    field = "";
+  };
   for (let i = 0; i < text.length; i++) {
-    const c = text[i]!;
-    if (quoted) {
-      if (c !== '"') {
-        field += c;
-      } else if (text[i + 1] === '"') {
-        field += text[++i]!;
-      } else {
-        quoted = false;
-      }
-    } else if (c === '"') {
-      quoted = true;
-    } else if (c === ",") {
-      rows.at(-1)!.push(field);
+    const char = text[i];
+    if (isQuoted && char === '"' && text[i + 1] === '"') {
+      field += char;
+      i++;
+    } else if (char === '"') {
+      isQuoted = !isQuoted;
+    } else if (!isQuoted && char === ",") {
+      row.push(field);
       field = "";
-    } else if (c === "\n") {
-      rows.at(-1)!.push(field.replace(/\r$/, ""));
-      field = "";
-      rows.push([]);
+    } else if (!isQuoted && char === "\n") {
+      endRow();
     } else {
-      field += c;
+      field += char;
     }
   }
-  rows.at(-1)!.push(field);
+  endRow();
   return rows;
 }
 
-const MONTHS = [
-  "enero",
-  "febrero",
-  "marzo",
-  "abril",
-  "mayo",
-  "junio",
-  "julio",
-  "agosto",
-  "septiembre",
-  "octubre",
-  "noviembre",
-  "diciembre",
-];
-const pad = (n: number) => String(n).padStart(2, "0");
+const isRealDate = (date: string) => !Number.isNaN(Date.parse(date));
 
-/** "28/06/2018" a "2018-06-28". Si hay varias fechas, la última. Vacío si no se entiende. */
+/** "28/06/2018" to "2018-06-28". The last one if there are several, empty if none makes sense. */
 export function isoDate(text: string): string {
-  const dates = [...text.matchAll(/(?<!\d)(\d{2})[/-](\d{2})[/-](\d{4})(?!\d)/g)].map(([, d, m, y]) => `${y}-${m}-${d}`);
-  return (
-    dates
-      .filter((date) => !Number.isNaN(Date.parse(date)))
-      .toSorted()
-      .at(-1) ?? ""
-  );
+  const matches = [...text.matchAll(/(?<!\d)(\d{2})[/-](\d{2})[/-](\d{4})(?!\d)/g)];
+  const dates = matches.map(([, day, month, year]) => `${year}-${month}-${day}`);
+  return dates.toSorted().findLast(isRealDate) ?? "";
 }
 
-const COLUMNS = {
-  1: "RFC",
-  3: "Situación del contribuyente",
-  5: "Publicación página SAT presuntos",
-  7: "Publicación DOF presuntos",
-  13: "Publicación página SAT definitivos",
-  15: "Publicación DOF definitivos",
+const COLUMN = {
+  rfc: { index: 1, title: "RFC" },
+  situation: { index: 3, title: "Situación del contribuyente" },
+  allegedOnSite: { index: 5, title: "Publicación página SAT presuntos" },
+  allegedOnDof: { index: 7, title: "Publicación DOF presuntos" },
+  finalOnSite: { index: 13, title: "Publicación página SAT definitivos" },
+  finalOnDof: { index: 15, title: "Publicación DOF definitivos" },
 };
-const STATUSES = new Set(["Definitivo", "Presunto", "Desvirtuado", "Sentencia Favorable"]);
-const RFC = /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/;
-/** Así publica el SAT los registros con información suprimida. */
-const HIDDEN = /^X+$/;
-const MIN_ROWS = 12_000;
+type ColumnName = keyof typeof COLUMN;
+const cell = (row: Array<string>, column: ColumnName): string => row[COLUMN[column].index]?.trim() ?? "";
 
-/** Convierte el CSV del SAT. Falla si el formato cambió: es mejor quedarse con la lista anterior. */
-export function readSatList(bytes: Uint8Array, minRows = MIN_ROWS): Blacklist {
-  const rows = csv(new TextDecoder("windows-1252").decode(bytes));
-  const cut = /actualizada al (\d{1,2}) de ([a-z]+) de (\d{4})/i.exec(rows[0]?.[0] ?? "");
-  const month = MONTHS.indexOf(cut?.[2]?.toLowerCase() ?? "") + 1;
-  if (!cut || !month) {
-    throw new Error("No encontré la fecha de corte");
+const TITLE_ROW = 2;
+const FIRST_RECORD = 3;
+const RFC = /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/;
+/** How the SAT publishes records whose information was suppressed. */
+const SUPPRESSED = /^X+$/;
+const MIN_RECORDS = 12_000;
+const MAX_ODD_SHARE = 0.01;
+
+function readCutoff(title: string): string {
+  const [, day = "", monthName = "", year = ""] = /actualizada al (\d{1,2}) de ([a-z]+) de (\d{4})/i.exec(title) ?? [];
+  const month = MONTH_NAMES.indexOf(monthName.toLowerCase()) + 1;
+  if (!month) {
+    throw new Error("The cutoff date is missing");
   }
-  const cutoff = `${cut[3]}-${pad(month)}-${pad(Number(cut[1]))}`;
-  for (const [i, title] of Object.entries(COLUMNS)) {
-    if (rows[2]?.[Number(i)]?.trim() !== title) {
-      throw new Error(`La columna ${i} ya no es "${title}", es "${rows[2]?.[Number(i)]}"`);
+  return [year, String(month).padStart(2, "0"), day.padStart(2, "0")].join("-");
+}
+
+function checkTitles(titles: Array<string>): void {
+  for (const { index, title } of Object.values(COLUMN)) {
+    if (titles[index]?.trim() !== title) {
+      throw new Error(`Column ${index} is no longer "${title}", it's "${titles[index]}"`);
     }
   }
-  const records = rows.slice(3).filter((row) => row.length > 15);
-  if (records.length < minRows) {
-    throw new Error(`Solo trae ${records.length} registros`);
+}
+
+/** `null` for an entry in the taxpayer's favor. */
+function readStanding(row: Array<string>): Standing | null {
+  const situation = cell(row, "situation");
+  switch (situation) {
+    case "Definitivo":
+      return { status: "final", date: isoDate(cell(row, "finalOnDof")) || isoDate(cell(row, "finalOnSite")), cleared: false };
+    case "Presunto":
+      return { status: "alleged", date: isoDate(cell(row, "allegedOnDof")) || isoDate(cell(row, "allegedOnSite")), cleared: false };
+    case "Desvirtuado":
+    case "Sentencia Favorable":
+      return null;
+    default:
+      throw new Error(`Unknown situation: "${situation}"`);
+  }
+}
+
+/** An RFC may come several times, once per official letter: final wins, and among equals the latest. */
+function prevails(next: Standing, current: Standing | undefined): boolean {
+  if (!current) {
+    return true;
+  }
+  return next.status === current.status ? next.date > current.date : next.status === "final";
+}
+
+/** Reads the SAT's CSV. It throws if the format changed: better to keep the previous list than to publish a wrong one. */
+export function readSatList(bytes: Uint8Array, minRecords = MIN_RECORDS): Blacklist {
+  const rows = parseCsv(new TextDecoder("windows-1252").decode(bytes));
+  const cutoff = readCutoff(rows[0]?.[0] ?? "");
+  checkTitles(rows[TITLE_ROW] ?? []);
+  const records = rows.slice(FIRST_RECORD).filter((row) => row.length > COLUMN.finalOnDof.index);
+  if (records.length < minRecords) {
+    throw new Error(`It only has ${records.length} records`);
   }
 
   const people = new Map<string, Standing>();
   const cleared = new Set<string>();
   let odd = 0;
   for (const row of records) {
-    const rfc = row[1]!.trim().toUpperCase();
-    const status = row[3]!.trim();
-    if (!STATUSES.has(status)) {
-      throw new Error(`Situación desconocida: "${status}"`);
-    }
-    if (HIDDEN.test(rfc)) {
+    const rfc = cell(row, "rfc").toUpperCase();
+    const standing = readStanding(row);
+    if (SUPPRESSED.test(rfc)) {
       continue;
     }
     if (!RFC.test(rfc)) {
       odd++;
-      continue;
-    }
-    if (status === "Desvirtuado" || status === "Sentencia Favorable") {
+    } else if (!standing) {
       cleared.add(rfc);
-      continue;
+    } else if (prevails(standing, people.get(rfc))) {
+      people.set(rfc, standing);
     }
-    const final = status === "Definitivo";
-    const old = people.get(rfc);
-    // Un RFC puede venir varias veces, una por oficio: manda el definitivo, y de esos el más reciente.
-    const date = final ? isoDate(row[15]!) || isoDate(row[13]!) : isoDate(row[7]!) || isoDate(row[5]!);
-    if (old && ((old.status === "final" && !final) || ((old.status === "final") === final && old.date >= date))) {
-      continue;
-    }
-    people.set(rfc, { status: final ? "final" : "alleged", date, cleared: false });
   }
-  if (odd > records.length / 100) {
-    throw new Error(`Hay ${odd} RFC con formato raro`);
+  if (odd > records.length * MAX_ODD_SHARE) {
+    throw new Error(`${odd} RFCs are malformed`);
   }
-  for (const rfc of cleared) {
-    const standing = people.get(rfc);
-    if (standing) {
-      standing.cleared = true;
-    }
+  for (const [rfc, standing] of people) {
+    standing.cleared = cleared.has(rfc);
   }
   return { cutoff, people };
 }
 
-const count = (list: Blacklist) => [...list.people.values()].filter((s) => s.status === "final").length;
+export const countFinal = ({ people }: Blacklist): number => [...people.values()].filter(({ status }) => status === "final").length;
 
-/** Los definitivos casi no se borran: si faltan muchos o el corte retrocede, el archivo está mal. */
+/** Final entries are hardly ever removed: if many are gone or the cutoff goes back, the file is wrong. */
+const MIN_KEPT_SHARE = 0.95;
+
 export function checkAgainst(previous: Blacklist, next: Blacklist): void {
   if (next.cutoff < previous.cutoff) {
-    throw new Error(`El corte retrocedió de ${previous.cutoff} a ${next.cutoff}`);
+    throw new Error(`The cutoff went back from ${previous.cutoff} to ${next.cutoff}`);
   }
-  if (count(next) < count(previous) * 0.95) {
-    throw new Error(`Los definitivos bajaron de ${count(previous)} a ${count(next)}`);
+  if (countFinal(next) < countFinal(previous) * MIN_KEPT_SHARE) {
+    throw new Error(`Final entries dropped from ${countFinal(previous)} to ${countFinal(next)}`);
   }
 }

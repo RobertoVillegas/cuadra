@@ -7,7 +7,7 @@ dist/
 test-results/
 playwright-report/
 
-# Facturas reales: nunca al repo
+# Real invoices: never in the repo
 *.xml
 *.zip
 *.xlsx

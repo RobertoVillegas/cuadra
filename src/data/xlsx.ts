@@ -1,34 +1,39 @@
 import { strToU8, Zip, ZipDeflate } from "fflate";
 
-// Un XLSX mínimo: hojas con encabezado fijo, filtros, y celdas de texto, dinero, entero o fecha.
-// Los textos van como `inlineStr`, así que Excel nunca los toma por fórmulas.
+// A minimal XLSX: sheets with a frozen header, filters, and text, money, integer, rate or date cells.
+// Texts are written as `inlineStr`, so Excel never takes them for formulas.
 
 export type Cell = string | number | null;
 export type Column = { title: string; width: number; type: "text" | "money" | "integer" | "rate" | "date" };
-export type Sheet = { name: string; columns: Array<Column>; rows: Iterable<Array<Cell>>; bold?: (row: Array<Cell>) => boolean };
+export type Sheet = { name: string; columns: Array<Column>; rows: Iterable<Array<Cell>>; isBold?: (row: Array<Cell>) => boolean };
 
 const STYLE = { text: 0, money: 1, integer: 2, date: 3, rate: 4 } as const;
 const HEADER_STYLE = 5;
 const BOLD_OFFSET = 6;
 
-// Caracteres que XML 1.0 no admite ni escapados.
-const INVALID =
-  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+/** Everything but what XML 1.0 allows. Lone surrogates fall outside of it too. */
+const INVALID = /[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/gu;
 const MAX_TEXT = 32_767;
 
 const escape = (text: string) =>
   text.slice(0, MAX_TEXT).replaceAll(INVALID, "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
-const letter = (i: number): string => (i < 26 ? "" : letter(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26));
+/** 0 to "A", 26 to "AA". */
+const columnName = (index: number): string =>
+  (index < 26 ? "" : columnName(Math.floor(index / 26) - 1)) + String.fromCodePoint(65 + (index % 26));
 
-/** Número de serie de Excel para "2026-11-05T10:00:00", sin mover la zona horaria. */
+const DAY_MS = 86_400_000;
+/** Days between Excel's epoch and 1970. */
+const EPOCH = 25_569;
+
+/** Excel's serial number for "2026-11-05T10:00:00", without shifting the time zone. */
 export function serial(date: string): number | null {
-  const m = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d):(\d\d))?/.exec(date);
-  if (!m) {
+  const match = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d):(\d\d))?/.exec(date);
+  if (!match) {
     return null;
   }
-  const [y, mo, d, h, mi, s] = m.slice(1).map((part) => Number(part ?? 0)) as [number, number, number, number, number, number];
-  return Date.UTC(y, mo - 1, d, h, mi, s) / 86_400_000 + 25_569;
+  const [year = 0, month = 1, day = 1, hour = 0, minute = 0, second = 0] = match.slice(1).map((part) => Number(part ?? 0));
+  return Date.UTC(year, month - 1, day, hour, minute, second) / DAY_MS + EPOCH;
 }
 
 function cell(value: Cell, column: Column, bold: boolean): string {
@@ -55,26 +60,29 @@ const xfs = (font: number) =>
   FORMATS.map((f) => `<xf numFmtId="${f}" fontId="${font}" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>`);
 const STYLES = `${HEAD}<styleSheet ${NS}><numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="0.0000"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="2"><border/><border><bottom style="medium"/></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="11">${xfs(0).join("")}<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/>${xfs(1).join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
-const CHUNK = 1000;
+const ROWS_PER_CHUNK = 1000;
 
-function* sheetXml({ columns, rows, bold }: Sheet): Generator<string> {
+function* sheetXml({ columns, rows, isBold }: Sheet): Generator<string> {
   yield `${HEAD}<worksheet ${NS}><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${columns.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.width}" customWidth="1"/>`).join("")}</cols><sheetData><row>${columns.map((c) => `<c s="${HEADER_STYLE}" t="inlineStr"><is><t>${escape(c.title)}</t></is></c>`).join("")}</row>`;
   let text = "";
   let count = 0;
   for (const row of rows) {
-    const strong = bold?.(row) ?? false;
-    text += `<row>${columns.map((c, i) => cell(row[i] ?? null, c, strong)).join("")}</row>`;
-    if (++count % CHUNK === 0) {
+    const isStrong = isBold?.(row) ?? false;
+    text += `<row>${columns.map((c, i) => cell(row[i] ?? null, c, isStrong)).join("")}</row>`;
+    if (++count % ROWS_PER_CHUNK === 0) {
       yield text;
       text = "";
     }
   }
-  yield `${text}</sheetData><autoFilter ref="A1:${letter(columns.length - 1)}${count + 1}"/></worksheet>`;
+  yield `${text}</sheetData><autoFilter ref="A1:${columnName(columns.length - 1)}${count + 1}"/></worksheet>`;
 }
 
-const breathe = () => new Promise<void>((resolve) => setTimeout(resolve));
+const nextTask = () =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve);
+  });
 
-/** Escribe el libro por pedazos y cede el hilo entre uno y otro: la página no se congela. */
+/** Writes the workbook in pieces and yields between them, so the page never freezes. */
 export async function xlsx(sheets: Array<Sheet>): Promise<Blob> {
   const chunks: Array<Uint8Array<ArrayBuffer>> = [];
   const failures: Array<Error> = [];
@@ -90,7 +98,7 @@ export async function xlsx(sheets: Array<Sheet>): Promise<Blob> {
     zip.add(entry);
     for (const part of parts) {
       entry.push(strToU8(part));
-      await breathe();
+      await nextTask();
     }
     entry.push(new Uint8Array(), true);
     if (failures[0]) {

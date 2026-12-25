@@ -5,20 +5,4 @@ export default defineConfig({
   extends: [cloudflare],
   env: cloudflare.env,
   ignorePatterns: [...cloudflare.ignorePatterns, "dist/**", ".cloudflare/**"],
-  rules: {
-    // Temporarily off: enabled one at a time in the commits that follow.
-    "typescript/no-non-null-assertion": "off",
-    "typescript/no-unsafe-type-assertion": "off",
-    "unicorn/consistent-function-scoping": "off",
-    "no-promise-executor-return": "off",
-    "quality/no-chained-type-assertions": "off",
-    "typescript/no-misused-promises": "off",
-    "@nkzw/no-instanceof": "off",
-    "react/incompatible-library": "off",
-    "no-control-regex": "off",
-    "quality/no-array-filter-map": "off",
-    "unicorn/catch-error-name": "off",
-    "typescript/only-throw-error": "off",
-    "typescript/no-unsafe-call": "off",
-  },
 });
