@@ -19,11 +19,17 @@ const SUPPLIERS: Array<Supplier> = [
   { rfc: "TRX010101AA8", name: "TRANSPORTES EL ATAJO", kind: "goods" },
 ];
 
+/** How long ago the DOF published the sample's blacklisted supplier: recent enough for its term to be open. */
+const SAMPLE_PUBLISHED_DAYS_AGO = 21;
+
 /** In the sample, two of these made-up suppliers show up in the 69-B list. */
-export const SAMPLE_BLACKLIST: Array<[rfc: string, standing: Standing]> = [
-  ["LIX010101AA7", { status: "final", date: "2025-08-14", cleared: false }],
-  ["TRX010101AA8", { status: "alleged", date: "2025-11-07", cleared: false }],
-];
+export function sampleBlacklist(today: string): Array<[rfc: string, standing: Standing]> {
+  const published = new Date(Date.parse(today) - SAMPLE_PUBLISHED_DAYS_AGO * 86_400_000).toISOString().slice(0, 10);
+  return [
+    ["LIX010101AA7", { status: "final", date: published, isInDof: true, cleared: false }],
+    ["TRX010101AA8", { status: "alleged", date: "2025-11-07", isInDof: true, cleared: false }],
+  ];
+}
 
 const YEAR = 2025;
 const SEED = 7;

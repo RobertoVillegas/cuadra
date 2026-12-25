@@ -7,7 +7,7 @@ import { vatByMonth } from "../src/data/vat.ts";
 import { workbook } from "../src/data/workbook.ts";
 import { serial, xlsx } from "../src/data/xlsx.ts";
 import type { Sheet } from "../src/data/xlsx.ts";
-import { load } from "./support.ts";
+import { load, makeLibrary } from "./support.ts";
 
 const ME = "DEM010101AA1";
 
@@ -26,13 +26,22 @@ describe("the Excel file", () => {
   it("has the six sheets, with a row per invoice", async () => {
     const library = await load([sampleZip(1200)]);
     const current = report(library, { me: ME, direction: "received", month: "" }, null);
-    const open = await writeAndOpen(workbook(current, new Map(), vatByMonth(library, ME, null).months));
+    const open = await writeAndOpen(
+      workbook({ report: current, statuses: new Map(), months: vatByMonth(library, ME, null).months, deadlines: [] }),
+    );
 
     const names = [...open("xl/workbook.xml").matchAll(/<sheet name="([^"]+)"/g)].map(([, name]) => name);
     expect(names).toEqual(["Riesgos", "IVA por mes", "Resumen", "Proveedores", "Facturas", "Por revisar"]);
     // Excel refuses to open a sheet that isn't well-formed.
     expect(XMLValidator.validate(open("xl/worksheets/sheet5.xml"))).toBe(true);
     expect(open("xl/worksheets/sheet5.xml").match(/<row\b/g)).toHaveLength(current.invoices.length + 1);
+  });
+
+  it("adds the open 69-B terms only when there are any", () => {
+    const current = report(makeLibrary([]), { me: ME, direction: "received", month: "" }, null);
+    const deadline = { rfc: "A", name: "A", published: "2026-11-24", term: null, count: 1, deduction: 100, vat: 16 };
+    const [, second] = workbook({ report: current, statuses: new Map(), months: [], deadlines: [deadline] });
+    expect(second?.name).toBe("Plazos 69-B");
   });
 
   it("escapes odd names and never writes a formula", async () => {

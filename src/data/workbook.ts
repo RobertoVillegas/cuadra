@@ -1,4 +1,5 @@
 import { UNKNOWN_DATE } from "../reader/metadata.ts";
+import type { SupplierDeadline } from "./deadline.ts";
 import type { Invoice } from "./invoice.ts";
 import type { Risks } from "./risk.ts";
 import { counterpart, NET_GROUPS } from "./summary.ts";
@@ -200,11 +201,47 @@ const reviewSheet = (reviews: Array<Review>, direction: Direction): Sheet => ({
   ]),
 });
 
+/** It includes the days that don't count because the SAT was closed, so there's nothing to work out by hand. */
+const deadlinesSheet = (deadlines: Array<SupplierDeadline>): Sheet => ({
+  name: "Plazos 69-B",
+  columns: [
+    text("RFC proveedor", 16),
+    text("Proveedor", 44),
+    date("Publicado"),
+    date("Corregir"),
+    date("Demostrar"),
+    integer("Facturas"),
+    money("Deducción"),
+    money("IVA"),
+    text("Nota", 50),
+  ],
+  rows: deadlines.map(({ rfc, name, published, term, count, deduction, vat }) => [
+    rfc,
+    name,
+    published,
+    term?.correct ?? null,
+    term?.prove ?? null,
+    count,
+    toPesos(deduction),
+    toPesos(vat),
+    term ? "" : "El plazo empieza cuando se publique en el DOF",
+  ]),
+});
+
+export type WorkbookData = {
+  report: Report;
+  statuses: Statuses;
+  months: Array<VatMonth>;
+  deadlines: Array<SupplierDeadline>;
+};
+
 /** The Excel file, with the same things shown on screen. Amounts are in pesos. */
-export function workbook({ filter, invoices, ledger, partners, risks, review }: Report, statuses: Statuses, months: Array<VatMonth>) {
+export function workbook({ report, statuses, months, deadlines }: WorkbookData): Array<Sheet> {
+  const { filter, invoices, ledger, partners, risks, review } = report;
   const { direction } = filter;
   return [
     risksSheet(risks, direction),
+    ...(deadlines.length > 0 ? [deadlinesSheet(deadlines)] : []),
     vatSheet(months),
     summarySheet(ledger),
     partnersSheet(partners, direction),

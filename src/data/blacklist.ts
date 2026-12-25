@@ -1,8 +1,10 @@
 /** An RFC's standing in the 69-B list. `final`: its invoices have no tax effect. `alleged`: still being cleared up. */
 export type Standing = {
   status: "final" | "alleged";
-  /** When the DOF published it ("2018-06-28"), or empty. */
+  /** When it was published ("2018-06-28"), or empty. */
   date: string;
+  /** `false` when only the SAT's site has published it. The terms the law gives start with the DOF. */
+  isInDof: boolean;
   /** It also has an entry in its favor. */
   cleared: boolean;
 };
@@ -24,8 +26,9 @@ const STATUS_BY_CODE = new Map<string | undefined, Standing["status"]>([
 ]);
 const CODE = { final: "D", alleged: "P" };
 const CLEARED = "1";
+const NOT_IN_DOF = "w";
 
-/** First line: the cutoff date. Then, one RFC per line: `RFC,D|P,date,1 if it also has an entry in its favor`. */
+/** First line: the cutoff date. Then, one RFC per line: `RFC,D|P,date,1 if it also has an entry in its favor[,w if it isn't in the DOF]`. */
 export function parseBlacklist(text: string): Blacklist {
   const [cutoff = "", ...lines] = text.trimEnd().split("\n");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(cutoff)) {
@@ -33,12 +36,12 @@ export function parseBlacklist(text: string): Blacklist {
   }
   const people = new Map<string, Standing>();
   for (const line of lines) {
-    const [rfc, code, date = "", cleared] = line.split(",");
+    const [rfc, code, date = "", cleared, source] = line.split(",");
     const status = STATUS_BY_CODE.get(code);
     if (!rfc || !status) {
       throw new Error(`The 69-B list has a malformed line: ${line}`);
     }
-    people.set(rfc, { status, date, cleared: cleared === CLEARED });
+    people.set(rfc, { status, date, isInDof: source !== NOT_IN_DOF, cleared: cleared === CLEARED });
   }
   return { cutoff, people };
 }
@@ -46,7 +49,9 @@ export function parseBlacklist(text: string): Blacklist {
 export function formatBlacklist({ cutoff, people }: Blacklist): string {
   const lines = [...people]
     .toSorted(([a], [b]) => (a < b ? -1 : 1))
-    .map(([rfc, { status, date, cleared }]) => [rfc, CODE[status], date, cleared ? CLEARED : ""].join(","));
+    .map(([rfc, { status, date, isInDof, cleared }]) =>
+      [rfc, CODE[status], date, cleared ? CLEARED : "", ...(isInDof ? [] : [NOT_IN_DOF])].join(","),
+    );
   return `${[cutoff, ...lines].join("\n")}\n`;
 }
 

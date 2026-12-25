@@ -73,6 +73,14 @@ export const longDate = (date: string): string => `${Number(date.slice(8, 10))} 
 export const shortDate = (date: string): string =>
   /^\d{4}-\d{2}-\d{2}/.test(date) ? `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}` : date;
 
+/** How far a date is, in calendar days: "hoy", "mañana", "en 12 días" or "ya pasó". */
+export function countdown(days: number): string {
+  if (days < 0) {
+    return "ya pasó";
+  }
+  return ["hoy", "mañana"][days] ?? `en ${days} días`;
+}
+
 const integer = new Intl.NumberFormat("es-MX");
 export const count = (value: number): string => integer.format(value);
 export const plural = (value: number, one: string, many: string): string => `${count(value)} ${value === 1 ? one : many}`;

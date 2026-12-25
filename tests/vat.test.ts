@@ -116,7 +116,10 @@ describe("what is at risk", () => {
   });
 
   it("includes a blacklisted supplier even when the paid invoice is missing", () => {
-    const blacklist: Blacklist = { cutoff: "2026-11-30", people: new Map([["PROV", { status: "final", date: "", cleared: false }]]) };
+    const blacklist: Blacklist = {
+      cutoff: "2026-11-30",
+      people: new Map([["PROV", { status: "final", date: "", isInDof: true, cleared: false }]]),
+    };
     const result = vatOf([complement("2025-03-05", paid("MISSING", 1160, "2025-03-05"))], new Map(), blacklist);
     expect(monthOf(result, "2025-03")).toMatchObject({ paid: 16_000, atRisk: 16_000 });
   });

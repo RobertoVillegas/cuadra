@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import type { Standing } from "../data/blacklist.ts";
+import { openDeadlines } from "../data/deadline.ts";
 import { countDirections, months, owners, report } from "../data/summary.ts";
 import type { Filter } from "../data/summary.ts";
 import { vatByMonth } from "../data/vat.ts";
@@ -23,6 +24,12 @@ import { Welcome } from "./welcome.tsx";
 
 const SAMPLE_SIZE = 1200;
 
+/** In the user's own time zone. */
+function todayIso(): string {
+  const now = new Date();
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+}
+
 type Tab = "risks" | "vat" | "partners" | "invoices" | "totals" | "review";
 
 export function App() {
@@ -32,6 +39,7 @@ export function App() {
   const [chosen, setChosen] = useState<Partial<Filter>>({});
   const [tab, setTab] = useState<Tab>("risks");
   const [query, setQuery] = useState("");
+  const [today] = useState(todayIso);
   /** Entries for the sample's made-up suppliers. Empty with real invoices. */
   const [invented, setInvented] = useState<Array<[rfc: string, standing: Standing]>>([]);
 
@@ -48,6 +56,11 @@ export function App() {
   );
   const current = useMemo(() => report(library, { me, direction, month }, blacklist), [library, me, direction, month, blacklist]);
   const vat = useMemo(() => vatByMonth(library, me, blacklist), [library, me, blacklist]);
+  /** From every month: a term doesn't depend on the one being looked at. */
+  const deadlines = useMemo(() => {
+    const everything = report(library, { me, direction: "received", month: "" }, blacklist);
+    return openDeadlines(everything.risks.items, blacklist, today);
+  }, [library, me, blacklist, today]);
 
   const change = (next: Partial<Filter>) => setChosen({ me, direction, month, ...next });
   /** Another RFC may be mostly a customer or mostly a supplier: let the direction be guessed again. */
@@ -63,8 +76,8 @@ export function App() {
     setQuery("");
   }, [reset, clearError]);
   const openSample = async () => {
-    const { sampleZip, SAMPLE_BLACKLIST } = await import("../data/sample.ts");
-    setInvented(SAMPLE_BLACKLIST);
+    const { sampleZip, sampleBlacklist } = await import("../data/sample.ts");
+    setInvented(sampleBlacklist(today));
     add([{ name: "ejemplo.zip", blob: sampleZip(SAMPLE_SIZE) }]);
   };
   /** Real invoices never mix with the made-up ones. */
@@ -82,6 +95,10 @@ export function App() {
     setQuery(rfc);
     setTab("invoices");
   }, []);
+  const pickDeadline = (rfc: string) => {
+    change({ month: "" });
+    pickPartner(rfc);
+  };
 
   const tabs: Array<TabOption<Tab>> = [
     { id: "risks", name: "Riesgos", count: current.risks.items.length },
@@ -105,7 +122,7 @@ export function App() {
         isSample={isSample}
         onRestart={restart}
         onSources={addFiles}
-        onExport={() => void save(current, statuses, vat.months)}
+        onExport={() => void save({ report: current, statuses, months: vat.months, deadlines })}
       />
       <Alerts readError={error} hasExportError={hasExportError} />
 
@@ -142,6 +159,9 @@ export function App() {
                 risks={current.risks}
                 direction={direction}
                 list={list}
+                deadlines={direction === "received" ? deadlines : []}
+                today={today}
+                onPickDeadline={pickDeadline}
                 status={{ hasMetadata, checked: current.checkedStatus, total: current.invoices.length }}
               />
             )}

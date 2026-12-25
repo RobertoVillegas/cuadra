@@ -78,14 +78,20 @@ function checkTitles(titles: Array<string>): void {
   }
 }
 
+/** The DOF comes weeks after the SAT's site. Until then, the site's date is the only one there is. */
+function readPublication(row: Array<string>, onDof: ColumnName, onSite: ColumnName): Pick<Standing, "date" | "isInDof"> {
+  const dofDate = isoDate(cell(row, onDof));
+  return { date: dofDate || isoDate(cell(row, onSite)), isInDof: dofDate !== "" };
+}
+
 /** `null` for an entry in the taxpayer's favor. */
 function readStanding(row: Array<string>): Standing | null {
   const situation = cell(row, "situation");
   switch (situation) {
     case "Definitivo":
-      return { status: "final", date: isoDate(cell(row, "finalOnDof")) || isoDate(cell(row, "finalOnSite")), cleared: false };
+      return { status: "final", ...readPublication(row, "finalOnDof", "finalOnSite"), cleared: false };
     case "Presunto":
-      return { status: "alleged", date: isoDate(cell(row, "allegedOnDof")) || isoDate(cell(row, "allegedOnSite")), cleared: false };
+      return { status: "alleged", ...readPublication(row, "allegedOnDof", "allegedOnSite"), cleared: false };
     case "Desvirtuado":
     case "Sentencia Favorable":
       return null;

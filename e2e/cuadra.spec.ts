@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { BLACKLIST_PATH, parseBlacklist } from "../src/data/blacklist.ts";
+import { endOfTerm, termFrom } from "../src/data/deadline.ts";
 import { sampleFiles, sampleMetadata } from "../src/data/sample.ts";
 
 const SITE = "http://127.0.0.1:3221/";
@@ -92,6 +93,21 @@ test("a risk leads to its invoices, and back to all of them", async ({ page }) =
   ).toBeVisible();
 });
 
+test("tells how long is left to respond for a recently blacklisted supplier", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 25, 12));
+  await openSample(page);
+  const deadlines = page.locator(".deadlines");
+  await expect(deadlines).toContainText("Todavía estás a tiempo con 1 proveedor de la lista negra");
+  await expect(deadlines.getByRole("row", { name: /LIMPIEZA RECHINANDO/ })).toContainText(/19 de enero de 2027\s*en 25 días/);
+  await expect(deadlines.getByRole("row", { name: /LIMPIEZA RECHINANDO/ })).toContainText(/3 de febrero de 2027\s*en 40 días/);
+
+  // The term doesn't depend on the month being looked at, and neither do the invoices behind it.
+  await page.getByLabel("Periodo", { exact: true }).selectOption("2025-03");
+  await deadlines.getByRole("button", { name: /LIMPIEZA RECHINANDO/ }).click();
+  await expect(page.getByRole("searchbox")).toHaveValue("LIX010101AA7");
+  await expect(page.getByLabel("Periodo", { exact: true })).toHaveValue("");
+});
+
 test("changing what the tab shows goes back to its start", async ({ page }) => {
   await openSample(page);
   await page.getByRole("tab", { name: /Facturas/ }).click();
@@ -122,6 +138,25 @@ test("checks suppliers against the SAT's real list", async ({ page }) => {
   await fileInput(page).setInputFiles([zip("sat.zip", { "a.xml": xml })]);
   await page.getByLabel("RFC").selectOption(ME);
   await expect(page.getByText(/Está como definitivo en la lista 69-B/)).toBeVisible();
+});
+
+test("the term of a real supplier opens and closes", async ({ page }) => {
+  const list = parseBlacklist(await readFile(new URL(`../public${BLACKLIST_PATH}`, import.meta.url), "utf8"));
+  const inDof = [...list.people].filter(([, { status, isInDof }]) => status === "final" && isInDof);
+  const [rfc, { date }] = inDof.toSorted(([, a], [, b]) => b.date.localeCompare(a.date))[0] ?? ["", { date: "" }];
+  const { prove } = termFrom(date);
+  const xml = samplePurchase().xml.replace(/Emisor Rfc="[^"]+"/, `Emisor Rfc="${rfc}"`);
+  const openOn = async (day: string) => {
+    await page.clock.setFixedTime(new Date(`${day}T12:00:00`));
+    await page.goto("/");
+    await fileInput(page).setInputFiles([zip("sat.zip", { "a.xml": xml })]);
+    await page.getByLabel("RFC").selectOption(ME);
+    await expect(page.locator(".verdict-line")).toContainText("en riesgo");
+  };
+  await openOn(prove);
+  await expect(page.locator(".deadlines")).toContainText("hoy");
+  await openOn(endOfTerm(prove, 1, { skipsSatDaysOff: false }));
+  await expect(page.locator(".deadlines")).toHaveCount(0);
 });
 
 test("marks cancelled invoices whether the metadata comes before or after the XML", async ({ page }) => {

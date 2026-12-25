@@ -3,11 +3,13 @@ import { describe, expect, it } from "vitest";
 import { checkAgainst, isoDate, parseCsv, readSatList } from "../scripts/sat.ts";
 import { BLACKLIST_PATH, formatBlacklist, isStale, parseBlacklist } from "../src/data/blacklist.ts";
 import type { Blacklist } from "../src/data/blacklist.ts";
-import { SAMPLE_BLACKLIST } from "../src/data/sample.ts";
+import { sampleBlacklist } from "../src/data/sample.ts";
 
 const listOf = (count: number, cutoff = "2026-11-30"): Blacklist => ({
   cutoff,
-  people: new Map(Array.from({ length: count }, (_, i) => [`RFC${i}`, { status: "final", date: "2025-08-14", cleared: true }])),
+  people: new Map(
+    Array.from({ length: count }, (_, i) => [`RFC${i}`, { status: "final", date: "2025-08-14", isInDof: i % 2 === 0, cleared: true }]),
+  ),
 });
 
 describe("the published list", () => {
@@ -26,7 +28,7 @@ describe("the published list", () => {
   it("is the real one, without the sample's made-up suppliers", () => {
     const { people } = parseBlacklist(readFileSync(new URL(`../public${BLACKLIST_PATH}`, import.meta.url), "utf8"));
     expect(people.size).toBeGreaterThan(12_000);
-    expect(SAMPLE_BLACKLIST.filter(([rfc]) => people.has(rfc))).toEqual([]);
+    expect(sampleBlacklist("2026-12-25").filter(([rfc]) => people.has(rfc))).toEqual([]);
   });
 });
 
@@ -53,9 +55,15 @@ describe("the SAT's file", () => {
     );
     expect(cutoff).toBe("2026-11-30");
     expect([...people]).toEqual([
-      ["AAA010101AA1", { status: "final", date: "2018-06-28", cleared: true }],
-      ["ÑAA010101AA2", { status: "alleged", date: "2026-02-05", cleared: false }],
+      ["AAA010101AA1", { status: "final", date: "2018-06-28", isInDof: true, cleared: true }],
+      ["ÑAA010101AA2", { status: "alleged", date: "2026-02-05", isInDof: true, cleared: false }],
     ]);
+  });
+
+  it("remembers when only the SAT's site has published a supplier", () => {
+    const onlyOnSite = line("AAA010101AA1", "Definitivo", "01/01/2017", "24/11/2026").replace(/24\/11\/2026(?=,,,,$)/, "");
+    const { people } = readSatList(file([onlyOnSite]), 1);
+    expect(people.get("AAA010101AA1")).toEqual({ status: "final", date: "2026-11-24", isInDof: false, cleared: false });
   });
 
   it("is refused when its format changed or it's incomplete", () => {
