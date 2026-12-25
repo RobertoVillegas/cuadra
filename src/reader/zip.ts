@@ -3,13 +3,13 @@ export type ZipEntry = { name: string; method: number; crc: number; packed: numb
 
 export class ZipError extends Error {}
 
-const END = 0x06054b50;
-const END64_LOCATOR = 0x07064b50;
-const END64 = 0x06064b50;
-const CENTRAL = 0x02014b50;
-const LOCAL = 0x04034b50;
+const END = 0x06_05_4b_50;
+const END64_LOCATOR = 0x07_06_4b_50;
+const END64 = 0x06_06_4b_50;
+const CENTRAL = 0x02_01_4b_50;
+const LOCAL = 0x04_03_4b_50;
 const LOCAL_SIZE = 30;
-const MAX32 = 0xffffffff;
+const MAX32 = 0xff_ff_ff_ff;
 
 async function view(blob: Blob, from: number, size: number): Promise<DataView> {
   if (from < 0 || from + size > blob.size) {
@@ -27,7 +27,7 @@ export async function isZip(blob: Blob): Promise<boolean> {
 }
 
 export async function zipEntries(blob: Blob): Promise<Array<ZipEntry>> {
-  const tailSize = Math.min(blob.size, 22 + 0xffff);
+  const tailSize = Math.min(blob.size, 22 + 0xff_ff);
   const tailAt = blob.size - tailSize;
   const tail = await view(blob, tailAt, tailSize);
   let end = tailSize - 22;
@@ -99,7 +99,7 @@ export async function zipEntries(blob: Blob): Promise<Array<ZipEntry>> {
 export async function zipBytes(blob: Blob, entries: Array<ZipEntry>): Promise<Array<Uint8Array | null>> {
   const from = Math.min(...entries.map((e) => e.offset));
   // El encabezado local puede traer campos extra distintos a los del índice: se deja un margen.
-  const to = Math.min(blob.size, Math.max(...entries.map((e) => e.offset + LOCAL_SIZE + e.packed)) + 2 * 0xffff);
+  const to = Math.min(blob.size, Math.max(...entries.map((e) => e.offset + LOCAL_SIZE + e.packed)) + 2 * 0xff_ff);
   if (from >= to) {
     return entries.map(() => null);
   }

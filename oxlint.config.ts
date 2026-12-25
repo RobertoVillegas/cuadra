@@ -8,7 +8,6 @@ export default defineConfig({
   rules: {
     // Temporarily off: enabled one at a time in the commits that follow.
     "typescript/no-non-null-assertion": "off",
-    "unicorn/numeric-separators-style": "off",
     "typescript/no-unsafe-type-assertion": "off",
     "unicorn/consistent-function-scoping": "off",
     "no-promise-executor-return": "off",

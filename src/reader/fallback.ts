@@ -10,17 +10,17 @@ import type { Stored } from "./stored.ts";
 
 const CRC = Uint32Array.from({ length: 256 }, (_, n) => {
   for (let k = 0; k < 8; k++) {
-    n = n & 1 ? (n >>> 1) ^ 0xedb88320 : n >>> 1;
+    n = n & 1 ? (n >>> 1) ^ 0xed_b8_83_20 : n >>> 1;
   }
   return n >>> 0;
 });
 
 export function crc32(bytes: Uint8Array): number {
-  let c = 0xffffffff;
+  let c = 0xff_ff_ff_ff;
   for (let i = 0; i < bytes.length; i++) {
     c = CRC[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8);
   }
-  return (c ^ 0xffffffff) >>> 0;
+  return (c ^ 0xff_ff_ff_ff) >>> 0;
 }
 
 const AMOUNT = /^-?(?:0*(\d{0,11})(?:\.(\d*))?)$/;

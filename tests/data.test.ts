@@ -129,7 +129,7 @@ describe("las cuentas", () => {
 
 describe("el Excel", () => {
   it("guarda fechas como fechas", () => {
-    expect(serial("2026-01-01T12:00:00")).toBe(46023.5);
+    expect(serial("2026-01-01T12:00:00")).toBe(46_023.5);
     expect(serial("ayer")).toBeNull();
   });
 

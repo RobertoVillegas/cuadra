@@ -88,7 +88,7 @@ describe("el motor y el respaldo dicen lo mismo", () => {
   it("en XML dañado al azar: si el estricto lo acepta, el motor lee lo mismo", () => {
     const base = strToU8(sampleFiles(40)[3]!.xml);
     let state = 99;
-    const int = (n: number) => ((state = (Math.imul(state, 1103515245) + 12345) >>> 0) >>> 8) % n;
+    const int = (n: number) => ((state = (Math.imul(state, 1_103_515_245) + 12_345) >>> 0) >>> 8) % n;
     const files = Array.from({ length: 3000 }, () => {
       const bytes = base.slice();
       for (let k = int(3) + 1; k > 0; k--) {

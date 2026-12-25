@@ -34,8 +34,8 @@ export type SampleFile = { name: string; xml: string };
 export function sampleFiles(count: number, year = 2025, seed = 7): Array<SampleFile> {
   let state = seed;
   const random = () => {
-    state = (Math.imul(state, 1103515245) + 12345) >>> 0;
-    return (state >>> 8) / 0x1000000;
+    state = (Math.imul(state, 1_103_515_245) + 12_345) >>> 0;
+    return (state >>> 8) / 0x1_00_00_00;
   };
   const int = (a: number, b: number) => a + Math.floor(random() * (b - a + 1));
   const chars = (set: string, n: number) => Array.from({ length: n }, () => set[int(0, set.length - 1)]).join("");
@@ -97,11 +97,11 @@ export function sampleFiles(count: number, year = 2025, seed = 7): Array<SampleF
     let discount = 0;
     let items = "";
     for (let k = type === "E" ? 1 : int(1, 5); k > 0; k--) {
-      const amount = Math.round((type === "E" ? int(5_000, 60_000) : int(5_000, 900_000)) * scale);
+      const amount = Math.round((type === "E" ? int(5000, 60_000) : int(5000, 900_000)) * scale);
       const less = random() < 0.1 ? Math.round(amount * 0.1) : 0;
       subtotal += amount;
       discount += less;
-      items += `<cfdi:Concepto ClaveProdServ="${kind === "fuel" ? "15101514" : int(20101501, 95141904)}" Cantidad="1" ClaveUnidad="E48" Descripcion="${escape('Artículo de ejemplo 3/4" & más')}" ValorUnitario="${fixed(amount)}" Importe="${fixed(amount)}"${less ? ` Descuento="${fixed(less)}"` : ""} ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${fixed(amount - less)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${fixed(Math.round((amount - less) * 0.16))}"/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto>`;
+      items += `<cfdi:Concepto ClaveProdServ="${kind === "fuel" ? "15101514" : int(20_101_501, 95_141_904)}" Cantidad="1" ClaveUnidad="E48" Descripcion="${escape('Artículo de ejemplo 3/4" & más')}" ValorUnitario="${fixed(amount)}" Importe="${fixed(amount)}"${less ? ` Descuento="${fixed(less)}"` : ""} ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${fixed(amount - less)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${fixed(Math.round((amount - less) * 0.16))}"/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto>`;
     }
     const base = subtotal - discount;
     const vat = Math.round(base * 0.16);
