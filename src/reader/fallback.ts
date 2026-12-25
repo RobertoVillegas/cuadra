@@ -43,6 +43,8 @@ const HEAD_AMOUNTS: Record<string, "subtotal" | "discount" | "total" | "rate"> =
   Total: "total",
   TipoCambio: "rate",
 };
+/** Turbosina, diésel, combustible marítimo y gasolinas. */
+const FUEL = new Set(["15101504", "15101505", "15101509", "15101514", "15101515"]);
 const SECTIONS = new Set(["Emisor", "Receptor", "Conceptos", "Impuestos", "Complemento"]);
 
 class Stop extends Error {}
@@ -59,6 +61,7 @@ export function readXml(bytes: Uint8Array): Row {
   let section = "";
   let bad = false;
   let hasTotals = false;
+  let payment: { form: string; amount: number; pesos: number } | null = null;
   const amount = (text: string | undefined): number => {
     if (text === undefined) return 0;
     const n = micros(text);
@@ -84,6 +87,7 @@ export function readXml(bytes: Uint8Array): Row {
       for (const [name, key] of Object.entries(HEAD_AMOUNTS)) row[key] = amount(at[name]);
       return;
     }
+    if (depth <= 4) payment = null;
     if (depth === 2) section = SECTIONS.has(tag) ? tag : "";
     if (depth === 2 && section === "Emisor") {
       row.issuer = at.Rfc?.trim() ?? row.issuer;
@@ -94,6 +98,7 @@ export function readXml(bytes: Uint8Array): Row {
       row.use = at.UsoCFDI?.trim() ?? row.use;
     } else if (section === "Conceptos" && depth === 3 && tag === "Concepto") {
       row.itemCount++;
+      if (FUEL.has(at.ClaveProdServ ?? "")) row.fuelItems++;
       row.items += amount(at.Importe);
       row.itemDiscounts += amount(at.Descuento);
     } else if (section === "Impuestos" && depth === 4) {
@@ -104,7 +109,8 @@ export function readXml(bytes: Uint8Array): Row {
       if (depth === 4 && tag === "Pago") {
         const paid = amount(at.Monto);
         const rate = amount(at.TipoCambioP) || 1e6;
-        if (!hasTotals) row.paid += Math.round((paid * rate) / 1e6);
+        payment = { form: at.FormaDePagoP?.trim() ?? "", amount: paid, pesos: Math.round((paid * rate) / 1e6) };
+        if (!hasTotals) row.paid += payment.pesos;
       } else if (tag === "TimbreFiscalDigital") row.uuid = at.UUID?.trim().toUpperCase() ?? row.uuid;
       else if (tag === "ImpuestosLocales") {
         row.local += amount(at.TotaldeTraslados);
@@ -118,6 +124,10 @@ export function readXml(bytes: Uint8Array): Row {
         }
         row.paidVat += amount(at.TotalTrasladosImpuestoIVA16) + amount(at.TotalTrasladosImpuestoIVA8);
       }
+    }
+    if (payment && depth === 5 && tag === "DoctoRelacionado") {
+      const share = at.ImpPagado === undefined ? payment.amount : amount(at.ImpPagado);
+      row.settles += `${at.IdDocumento?.trim().toUpperCase() ?? ""},${share},${payment.form},${payment.pesos};`;
     }
   });
   try {

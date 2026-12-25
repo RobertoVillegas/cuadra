@@ -12,6 +12,14 @@ export type Problem =
   | { kind: "rate"; detail: string }
   | { kind: "unstamped"; detail: string };
 
+/** Una factura liquidada por un complemento de pago. */
+export type Settlement = {
+  uuid: string;
+  /** Millonésimas, en la moneda de la factura. */ amount: number;
+  form: string;
+  /** Centavos de peso del pago completo. */ pesos: number;
+};
+
 /** Una factura con sus importes en centavos de peso. */
 export type Invoice = {
   id: number;
@@ -45,12 +53,16 @@ export type Invoice = {
   gap: number;
   paid: number;
   paidVat: number;
+  /** Total en millonésimas de su propia moneda. */
+  rawTotal: number;
+  fuel: boolean;
+  settles: Settlement[];
   problems: Problem[];
 };
 
-const pesos = new Intl.NumberFormat("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const twoDecimals = new Intl.NumberFormat("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const exact = new Intl.NumberFormat("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
-export const money = (cents: number): string => pesos.format(cents / 100 || 0);
+export const money = (value: number): string => twoDecimals.format(value / 100 || 0);
 
 const digits = new Map<string, number>();
 /** Decimales que usa cada moneda: 2 el peso, 0 el yen. */
@@ -76,6 +88,16 @@ const UNREADABLE: Record<number, string> = {
 };
 
 const GROUPS: Record<string, Group> = { E: "credit", N: "payroll", P: "payment", T: "transfer" };
+
+const NONE: Settlement[] = [];
+const readSettles = (text: string): Settlement[] =>
+  text
+    .split(";")
+    .slice(0, -1)
+    .map((part) => {
+      const [uuid = "", amount, form = "", pesos] = part.split(",");
+      return { uuid, amount: Number(amount) || 0, form, pesos: Math.round((Number(pesos) || 0) / 1e4) };
+    });
 
 /** `null` si el archivo se leyó bien. */
 export const unreadable = (row: Row): string | null => UNREADABLE[row.status] ?? null;
@@ -144,6 +166,9 @@ export function toInvoice(row: Row, id: number, file: string): Invoice {
     // El complemento de pago ya viene en pesos.
     paid: Math.round(row.paid / 1e4),
     paidVat: Math.round(row.paidVat / 1e4),
+    rawTotal: row.total,
+    fuel: row.fuelItems > 0,
+    settles: row.settles ? readSettles(row.settles) : NONE,
     problems,
   };
 }

@@ -1,19 +1,35 @@
 # Cuadra
 
-**Arrastra el ZIP de facturas del SAT y ve en segundos si cuadran.** Tus facturas se leen dentro del navegador y no salen de tu equipo.
+**¿Qué facturas no vas a poder deducir?** Suelta el ZIP del SAT y ve cuánto dinero tienes en riesgo y con qué proveedores. Tus facturas se leen dentro del navegador y no salen de tu equipo.
 
 ### [Abrir Cuadra](https://cuadra.robertovillegas.com)
 
-![Resumen de facturas recibidas, con los renglones que no cuadran](docs/captura.png)
+![Dinero en riesgo: proveedores en la lista negra, pagos en efectivo y complementos que faltan](docs/captura.png)
 
 Los datos de la captura son inventados. Son los del botón **Ver un ejemplo**.
 
+## Qué detecta
+
+Una factura puede estar bien hecha y aun así no servirte para deducir:
+
+|                  | Qué busca                                          | Por qué importa                                                          |
+| ---------------- | -------------------------------------------------- | ------------------------------------------------------------------------ |
+| **En riesgo**    | Proveedor **definitivo** en la lista 69-B          | Sus facturas "no producen ni produjeron efecto fiscal alguno" (CFF 69-B) |
+|                  | Más de $2,000 pagados en efectivo                  | No se deduce (LISR 27, fracción III)                                     |
+|                  | Combustible pagado en efectivo, de cualquier monto | No se deduce (LISR 27, fracción III)                                     |
+| **Por resolver** | PPD sin complemento de pago, o pagada a medias     | El IVA se acredita hasta que se paga (LIVA 5, fracción III)              |
+|                  | Proveedor **presunto** en la lista 69-B            | Todavía puede aclararlo                                                  |
+
+En las facturas que emites, avisa de los complementos de pago que faltan.
+
+También separa lo repetido, los archivos dañados y las sumas que no coinciden. Esto último casi nunca pasa: antes de timbrar una factura ya se valida que cuadre.
+
 ## Por qué usarla
 
-- **Privada:** no hay cuenta, ni servidor que reciba tus facturas. El navegador tiene bloqueado conectarse a cualquier otro sitio, y al cerrar la pestaña no queda nada guardado.
-- **Rápida:** 100,000 facturas cargaron en 2.8 segundos en una MacBook Pro M1 Pro.
-- **Sin instalar nada:** es una página web. Se probó en Chrome y en el motor de Safari.
-- **Explica cada problema:** no solo marca la factura, también dice qué importe no coincide y por cuánto.
+- **Privada:** no hay cuenta ni servidor que reciba tus facturas. El navegador tiene bloqueado conectarse a cualquier otro sitio, y al cerrar la pestaña no queda nada guardado.
+- **Con la lista vigente:** se revisa todos los días si el SAT publicó una nueva. La fecha de corte siempre está a la vista.
+- **En pesos:** no solo marca la factura, también suma cuánta deducción y cuánto IVA están en juego.
+- **Rápida:** 20,000 facturas en medio segundo.
 
 ## Qué entra
 
@@ -24,80 +40,57 @@ Los datos de la captura son inventados. Son los del botón **Ver un ejemplo**.
 | CFDI 3.3 y 4.0         | Ingreso, egreso, pago, nómina y traslado                  |
 | Otras monedas          | Se convierten a pesos con el tipo de cambio de la factura |
 
-No lee PDF, metadatos en TXT ni CFDI 3.2 o anteriores.
+Incluye los meses siguientes a tus facturas PPD: el complemento de pago suele llegar después. No lee PDF, metadatos en TXT ni CFDI 3.2 o anteriores.
 
 ## Qué sale
 
-| Salida                     | Qué trae                                                                                     |
-| -------------------------- | -------------------------------------------------------------------------------------------- |
-| **Resumen**                | Subtotal, descuento, IVA, IEPS, retenciones y total, separado en PUE, PPD y notas de crédito |
-| **Proveedores o clientes** | Los mismos totales por RFC                                                                   |
-| **Facturas**               | Una fila por CFDI, con buscador                                                              |
-| **Por revisar**            | Lo que no cuadra, lo repetido y lo que no se pudo leer, con el motivo                        |
+| Salida                     | Qué trae                                                                          |
+| -------------------------- | --------------------------------------------------------------------------------- |
+| **Riesgos**                | Cada factura con problema, el motivo, la deducción y el IVA en juego              |
+| **Proveedores o clientes** | Totales por RFC, primero los de más riesgo                                        |
+| **Facturas**               | Una fila por CFDI, con buscador                                                   |
+| **Totales**                | Subtotal, IVA, IEPS, retenciones y total, separado en PUE, PPD y notas de crédito |
+| **Otros problemas**        | Lo repetido, lo dañado y lo que no suma                                           |
 
-Todo se filtra por RFC, mes, recibidas o emitidas, y se exporta a un Excel con esas cuatro hojas.
+Todo se filtra por RFC, mes, recibidas o emitidas, y se exporta a Excel.
 
-### Un ejemplo
+## La lista 69-B
 
-Entra una factura con estos importes:
+Es la relación de contribuyentes que, según el SAT, facturan operaciones simuladas. [`lista-69b.yml`](.github/workflows/lista-69b.yml) la busca todos los días en la [página de datos abiertos del SAT](https://www.sat.gob.mx/minisitio/DatosAbiertos/contribuyentes_publicados.html):
 
-```xml
-<cfdi:Comprobante Version="4.0" SubTotal="1000.00" Total="1169.00" …>
-  <cfdi:Traslado Impuesto="002" Importe="160.00"/>
-```
+1. Si no cambió, no hace nada.
+2. Si cambió, la guarda en `public/listas/69b.txt` y Cloudflare publica el sitio con ella.
+3. Si el SAT cambió el formato, la lista viene incompleta o es más vieja, falla y se queda la anterior.
 
-Y sale en **Por revisar**:
-
-> **El total no cuadra.** El total dice $1,169.00 y sus partes suman $1,160.00
-
-## Qué revisa
-
-- **Total:** subtotal − descuento + impuestos − retenciones, al centavo. Cuenta impuestos locales y cargos de aerolínea.
-- **Subtotal y descuento:** contra la suma de los conceptos, redondeada a los decimales de la moneda.
-- **Repetidas:** cada UUID se cuenta una vez, aunque venga en otro ZIP. Si dos archivos comparten UUID con datos distintos, lo dice.
-- **Tipo de cambio:** si falta, avisa y no suma la factura.
-- **Archivos dañados:** XML cortado, ZIP corrupto o con contraseña.
-
-## Comparativa
-
-### Contra otras formas de revisar
-
-|                                 | Cuadra | Abrir los XML uno por uno | Programa de descarga masiva |
-| ------------------------------- | ------ | ------------------------- | --------------------------- |
-| Suma y revisa miles de facturas | Sí     | No                        | Depende del programa        |
-| Instalación o cuenta            | No     | No                        | Normalmente sí              |
-| Baja las facturas del SAT       | **No** | No                        | Sí                          |
-| Consulta si están canceladas    | **No** | No                        | Depende del programa        |
-
-Cuadra no sustituye a un programa de descarga: empieza cuando ya tienes el ZIP.
-
-### Velocidad
-
-20,000 facturas en un ZIP de 64 MB, con Node 24 en una MacBook Pro M1 Pro. Mediana de 5 corridas:
-
-| Lector                       | Qué hace              | Tiempo    |
-| ---------------------------- | --------------------- | --------- |
-| **Motor en Blood**           | Abrir, leer y revisar | **0.5 s** |
-| Respaldo en TypeScript       | Abrir, leer y revisar | 2.7 s     |
-| `fflate` + `fast-xml-parser` | Solo abrir y leer     | 2.5 s     |
-
-Se repite con `bun run bench`.
+Solo se publica el RFC, su situación y la fecha. El corte del SAT va semanas atrás de lo que publica el Diario Oficial, así que **no aparecer en la lista no garantiza nada**. Si pasan más de 75 días sin una lista nueva, Cuadra lo avisa.
 
 ## Lo que no hace
 
 - No consulta al SAT: el XML no dice si una factura se canceló después.
-- No liga cada PPD con sus complementos de pago. Los pagos se suman aparte.
-- No calcula tus impuestos ni sustituye a tu contador.
+- No conoce las excepciones, como los pagos en zonas rurales sin servicios financieros.
+- Solo sabe lo que dice el XML. Si pagaste en efectivo y la factura dice transferencia, no se entera.
+- Un complemento que no soltaste cuenta como faltante. Tampoco descuenta notas de crédito de una PPD.
+- No es asesoría fiscal ni sustituye a tu contador.
+
+## Velocidad
+
+20,000 facturas en un ZIP de 64 MB, con Node 24 en una MacBook Pro M1 Pro. Mediana de 5 corridas de `bun run bench`:
+
+| Lector                       | Qué hace                 | Tiempo    |
+| ---------------------------- | ------------------------ | --------- |
+| **Motor en Blood**           | Abrir, leer y clasificar | **0.5 s** |
+| Respaldo en TypeScript       | Abrir, leer y clasificar | 2.8 s     |
+| `fflate` + `fast-xml-parser` | Solo abrir y leer        | 2.5 s     |
 
 ## Cómo funciona
 
 ```
-ZIP o XML ──► worker ──► motor en Blood (WASM) ──► cuentas y revisión ──► pantalla y Excel
+ZIP o XML ──► worker ──► motor en Blood (WASM) ──► riesgos y totales ──► pantalla y Excel
                               │ si falla
                               └──► lector en TypeScript
 ```
 
-El motor descomprime, verifica el CRC y lee los XML. Está escrito en [Blood](https://blood-lang.org) 0.0.21 y pesa 82 KB comprimido. No importa ninguna función, así que no puede leer disco ni red.
+El motor descomprime, verifica el CRC y lee los XML. Está escrito en [Blood](https://blood-lang.org) 0.0.21 y pesa 86 KB comprimido. No importa ninguna función, así que no puede leer disco ni red.
 
 Blood es pre-alpha y sus autores piden no usarlo en producción. Por eso queda aislado y con dos redes de seguridad:
 
@@ -111,8 +104,10 @@ mise install && bun install
 bun run dev      # http://127.0.0.1:3220
 bun run verify   # formato, lint, tipos, pruebas, build y navegador
 bun run motor    # prueba y compila el motor en Docker
-bun run deploy   # verifica y publica en Cloudflare
+bun run lista    # baja la lista 69-B vigente
 ```
+
+Cada cambio en `main` se publica solo con Workers Builds, después de pasar `bun run check`.
 
 `bun run build` deja un sitio estático en `dist/`. Si lo publicas en otro lado, el servidor debe mandar los encabezados de `dist/_headers`: son los que bloquean las conexiones a otros sitios.
 

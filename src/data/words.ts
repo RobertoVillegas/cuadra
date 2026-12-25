@@ -1,4 +1,5 @@
 import type { Group, Problem } from "./invoice.ts";
+import type { RiskKind } from "./risk.ts";
 import type { Direction } from "./summary.ts";
 
 export const GROUP_NAME: Record<Group, string> = {
@@ -28,6 +29,20 @@ export const PROBLEM_NAME: Record<Problem["kind"], string> = {
   duplicate: "Repetida",
   unreadable: "No se pudo leer",
 };
+export const RISK_NAME: Record<RiskKind, string> = {
+  blacklisted: "Proveedor en la lista negra",
+  cash: "Pagada en efectivo",
+  fuelCash: "Combustible en efectivo",
+  unsettled: "Sin complemento de pago",
+  alleged: "Proveedor en revisión",
+};
+export const RISK_REASON: Record<RiskKind, string> = {
+  blacklisted: "El SAT ya resolvió que sus facturas no tienen efecto fiscal",
+  cash: "Más de $2,000 en efectivo no se deduce",
+  fuelCash: "No se deduce, sin importar el monto",
+  unsettled: "El IVA de una PPD se acredita hasta que se paga",
+  alleged: "El SAT duda de sus operaciones, pero aún puede aclararlo",
+};
 export const DIRECTION_NAME: Record<Direction, string> = { received: "Recibidas", issued: "Emitidas" };
 export const PARTNERS_NAME: Record<Direction, string> = { received: "Proveedores", issued: "Clientes" };
 export const PARTNER_NAME: Record<Direction, string> = { received: "Proveedor", issued: "Cliente" };
@@ -48,6 +63,8 @@ const MONTHS = [
 ];
 /** "2026-11" a "noviembre de 2026". */
 export const monthName = (month: string): string => `${MONTHS[Number(month.slice(5, 7)) - 1] ?? month} de ${month.slice(0, 4)}`;
+/** "2026-11-30" a "30 de noviembre de 2026". */
+export const longDate = (date: string): string => `${Number(date.slice(8, 10))} de ${monthName(date)}`;
 /** "2026-11-05T10:00:00" a "05/11/2026". */
 export const shortDate = (date: string): string =>
   /^\d{4}-\d{2}-\d{2}/.test(date) ? `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}` : date;

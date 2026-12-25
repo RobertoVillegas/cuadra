@@ -45,9 +45,9 @@ export function LedgerTable({ ledger }: { ledger: Ledger }) {
   return (
     <section aria-labelledby="ledger-title">
       <h2 id="ledger-title" className="visually-hidden">
-        Resumen en pesos
+        Totales del periodo
       </h2>
-      <table className="ledger">
+      <table className="ledger totals">
         <thead>
           <tr>
             <th scope="col">Pesos mexicanos</th>

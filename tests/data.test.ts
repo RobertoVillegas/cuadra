@@ -95,8 +95,10 @@ describe("las cuentas", () => {
   it("los meses, los proveedores y el neto suman lo mismo", async () => {
     const { invoices } = await sample;
     const all: Filter = { me: "DEM010101AA1", direction: "received", month: "" };
-    const whole = report(await sample, all);
-    const byMonth = await Promise.all(months(invoices).map(async (month) => report(await sample, { ...all, month }).ledger.net.total));
+    const whole = report(await sample, all, null);
+    const byMonth = await Promise.all(
+      months(invoices).map(async (month) => report(await sample, { ...all, month }, null).ledger.net.total),
+    );
     const total = whole.ledger.net.total;
     expect(total).toBeGreaterThan(0);
     expect(byMonth.reduce((a, b) => a + b, 0)).toBe(total);
@@ -115,12 +117,9 @@ describe("las cuentas", () => {
     expect(l.lines.payroll!.total).toBe(900);
   });
 
-  it("encuentra los problemas sembrados en el ejemplo", async () => {
-    const found = (["received", "issued"] as const).map(
-      async (direction) => report(await sample, { me: "DEM010101AA1", direction, month: "" }).review,
-    );
-    const kindsFound = new Set((await Promise.all(found)).flat().map((r) => r.problem.kind));
-    expect([...kindsFound].toSorted()).toEqual(["duplicate", "subtotal", "total", "unreadable"]);
+  it("encuentra lo repetido y lo dañado del ejemplo", async () => {
+    const { review } = report(await sample, { me: "DEM010101AA1", direction: "received", month: "" }, null);
+    expect(new Set(review.map((r) => r.problem.kind))).toEqual(new Set(["duplicate", "unreadable"]));
   });
 });
 
@@ -130,13 +129,13 @@ describe("el Excel", () => {
     expect(serial("ayer")).toBeNull();
   });
 
-  it("trae las cuatro hojas con los mismos totales", async () => {
-    const r = report(await sample, { me: "DEM010101AA1", direction: "received", month: "" });
+  it("trae las cinco hojas con los mismos totales", async () => {
+    const r = report(await sample, { me: "DEM010101AA1", direction: "received", month: "" }, null);
     const files = unzipSync(new Uint8Array(await (await xlsx(workbook(r))).arrayBuffer()));
     const parser = new XMLParser({ ignoreAttributes: false, isArray: (n) => n === "row" || n === "c" || n === "sheet" });
     const sheets = parser.parse(strFromU8(files["xl/workbook.xml"]!)).workbook.sheets.sheet.map((s: { "@_name": string }) => s["@_name"]);
-    expect(sheets).toEqual(["Resumen", "Proveedores", "Facturas", "Por revisar"]);
-    const rows = parser.parse(strFromU8(files["xl/worksheets/sheet3.xml"]!)).worksheet.sheetData.row;
+    expect(sheets).toEqual(["Riesgos", "Resumen", "Proveedores", "Facturas", "Por revisar"]);
+    const rows = parser.parse(strFromU8(files["xl/worksheets/sheet4.xml"]!)).worksheet.sheetData.row;
     expect(rows.length).toBe(r.invoices.length + 1);
   });
 

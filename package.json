@@ -15,7 +15,9 @@
     "e2e": "playwright test",
     "bench": "node scripts/bench.ts",
     "motor": "bash scripts/motor.sh",
-    "verify": "bun run format && bun run lint && bun run typecheck && bun run test && bun run build && bun run e2e"
+    "lista": "node scripts/lista-69b.ts",
+    "check": "bun run format && bun run lint && bun run typecheck && bun run test && bun run build",
+    "verify": "bun run check && bun run e2e"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "5.3.1",

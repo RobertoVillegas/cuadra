@@ -33,6 +33,10 @@ export type Row = {
   itemCount: number;
   paid: number;
   paidVat: number;
+  /** Conceptos que son combustible para vehículos. */
+  fuelItems: number;
+  /** Lo que liquida cada complemento de pago: "UUID,importe,forma,pesos del pago;" por factura. */
+  settles: string;
 };
 
 export const STATUS = { ok: 0, notCfdi: 1, oldVersion: 2, brokenXml: 3, badAmount: 4, badZip: 5 } as const;
@@ -54,6 +58,7 @@ const TEXTS = [
   "receiver",
   "receiverName",
   "use",
+  "settles",
 ] as const satisfies (keyof Row)[];
 const NUMBERS = [
   "status",
@@ -75,6 +80,7 @@ const NUMBERS = [
   "itemCount",
   "paid",
   "paidVat",
+  "fuelItems",
 ] as const satisfies (keyof Row)[];
 export const NUMS = NUMBERS.length;
 

@@ -1,7 +1,8 @@
 import { useDeferredValue, useId, useMemo, useState } from "react";
 import { money, type Invoice } from "../data/invoice.ts";
+import { RISK_LEVEL, type Risk } from "../data/risk.ts";
 import type { Direction, Partner, Review } from "../data/summary.ts";
-import { GROUP_SHORT, PARTNER_NAME, PARTNERS_NAME, PROBLEM_NAME, shortDate } from "../data/words.ts";
+import { GROUP_SHORT, PARTNER_NAME, PARTNERS_NAME, PROBLEM_NAME, RISK_NAME, shortDate } from "../data/words.ts";
 import { Table, type Sort, type TableColumn } from "./table.tsx";
 
 const other = (v: Invoice, direction: Direction) =>
@@ -15,6 +16,59 @@ const Who = ({ rfc, name }: { rfc: string; name: string }) => (
     <span className="code">{rfc}</span>
   </>
 );
+
+export function RiskList({ items, direction }: { items: Risk[]; direction: Direction }) {
+  const columns = useMemo<TableColumn<Risk>[]>(
+    () => [
+      {
+        key: "kind",
+        title: "Riesgo",
+        width: "15rem",
+        render: (r) => <span className={RISK_LEVEL[r.kind] === "lost" ? "off" : undefined}>{RISK_NAME[r.kind]}</span>,
+      },
+      {
+        key: "who",
+        title: PARTNER_NAME[direction],
+        width: "minmax(0, 1fr)",
+        render: (r) => <Who {...other(r.invoice, direction)} />,
+      },
+      {
+        key: "detail",
+        title: "Detalle",
+        width: "minmax(0, 1.3fr)",
+        render: (r) => (
+          <span className="lines" title={r.detail}>
+            {r.invoice.group === "credit" && "Nota de crédito, resta. "}
+            {r.detail}
+          </span>
+        ),
+      },
+      {
+        key: "file",
+        title: "Factura",
+        width: "11rem",
+        render: (r) => (
+          <>
+            <span className="clip">{shortDate(r.invoice.date)}</span>
+            <span className="code clip" title={r.invoice.uuid}>
+              {r.invoice.folio || r.invoice.uuid.slice(0, 8)}
+            </span>
+          </>
+        ),
+      },
+      {
+        key: "total",
+        title: "Total",
+        width: "9rem",
+        numeric: true,
+        render: (r) => money(r.invoice.group === "credit" ? -r.invoice.total : r.invoice.total),
+      },
+    ],
+    [direction],
+  );
+  if (!items.length) return <p className="blank">No encontré riesgos en estas facturas.</p>;
+  return <Table label="Riesgos" layout="is-risks" items={items} columns={columns} id={(r) => r.id} rowHeight={{ wide: 64, narrow: 148 }} />;
+}
 
 export function ReviewList({ items, direction }: { items: Review[]; direction: Direction }) {
   const columns = useMemo<TableColumn<Review>[]>(
@@ -54,7 +108,7 @@ export function ReviewList({ items, direction }: { items: Review[]; direction: D
     ],
     [direction],
   );
-  if (!items.length) return <p className="blank">Todo cuadra: no hay nada por revisar en estas facturas.</p>;
+  if (!items.length) return <p className="blank">Todo cuadra: no hay facturas repetidas, dañadas ni con sumas que no coincidan.</p>;
   return (
     <Table label="Por revisar" layout="is-review" items={items} columns={columns} id={(r) => r.id} rowHeight={{ wide: 64, narrow: 172 }} />
   );
@@ -76,7 +130,13 @@ export function PartnerList({ items, direction, onPick }: { items: Partner[]; di
       { key: "count", title: "CFDI", width: "6rem", numeric: true, render: (p) => p.count },
       { key: "subtotal", title: "Subtotal", width: "minmax(0, 1fr)", numeric: true, render: (p) => money(p.subtotal) },
       { key: "vat", title: "IVA", width: "minmax(0, 1fr)", numeric: true, render: (p) => money(p.vat) },
-      { key: "held", title: "Retenciones", width: "minmax(0, 1fr)", numeric: true, render: (p) => money(p.held) },
+      {
+        key: "risk",
+        title: "En riesgo",
+        width: "minmax(0, 1fr)",
+        numeric: true,
+        render: (p) => (p.atRisk ? <span className="off">{money(p.atRisk)}</span> : ""),
+      },
       { key: "total", title: "Total", width: "minmax(0, 1fr)", numeric: true, render: (p) => money(p.total) },
     ],
     [direction, onPick],

@@ -25,9 +25,13 @@ test("el ejemplo carga, se filtra y se exporta", async ({ page }) => {
   await page.getByRole("button", { name: "Ver un ejemplo" }).click();
   await expect(page.getByLabel("RFC")).toHaveValue("DEM010101AA1");
   await expect(page.locator(".progress")).toHaveCount(0);
-  await expect(page.getByRole("table", { name: "Por revisar" })).toContainText("El total no cuadra");
-  await expect(page.locator(".is-net .off")).toBeVisible();
+  await expect(page.locator(".verdict-line")).toContainText("de IVA en riesgo");
+  await expect(page.locator(".risks")).toContainText("Proveedor en la lista negra");
+  await expect(page.getByText(/Lista 69-B del SAT con corte al \d+ de/)).toBeVisible();
+  await expect(page.getByRole("table", { name: "Riesgos" })).toContainText("LIMPIEZA RECHINANDO");
 
+  await page.getByRole("tab", { name: "Totales" }).click();
+  await expect(page.locator(".is-net")).toContainText("Cuadra");
   await page.getByRole("tab", { name: /Proveedores/ }).click();
   await page.getByRole("button", { name: /PAPELERÍA/ }).click();
   await expect(page.getByRole("tab", { name: /Facturas/ })).toHaveAttribute("aria-selected", "true");
@@ -41,8 +45,32 @@ test("el ejemplo carga, se filtra y se exporta", async ({ page }) => {
   await page.getByRole("button", { name: "Exportar a Excel" }).click();
   const saved = await saving;
   expect(saved.suggestedFilename()).toBe("cuadra-emitidas-2025-03.xlsx");
-  expect(Object.keys(unzipSync(await readFile(await saved.path())))).toContain("xl/worksheets/sheet4.xml");
+  expect(Object.keys(unzipSync(await readFile(await saved.path())))).toContain("xl/worksheets/sheet5.xml");
   check();
+});
+
+test("cruza tus facturas con la lista real del SAT", async ({ page }) => {
+  // Un RFC cualquiera de la lista publicada, puesto en una factura inventada.
+  const list = await readFile(new URL("../public/listas/69b.txt", import.meta.url), "utf8");
+  const [rfc] = list
+    .split("\n")
+    .find((line) => /,D,/.test(line))!
+    .split(",");
+  const xml = sampleFiles(40).find((f) => f.xml.includes('Receptor Rfc="DEM010101AA1"') && f.xml.includes('MetodoPago="PUE"'))!.xml;
+  await page.goto("/");
+  await page
+    .locator("input[type=file]")
+    .setInputFiles([file("sat.zip", zip({ "a.xml": xml.replace(/Emisor Rfc="[^"]+"/, `Emisor Rfc="${rfc}"`) }))]);
+  await page.getByLabel("RFC").selectOption("DEM010101AA1");
+  await expect(page.getByText(/Está como definitivo en la lista 69-B/)).toBeVisible();
+});
+
+test("si la lista no carga, no dice que todo está bien", async ({ page }) => {
+  await page.route("**/listas/69b.txt", (route) => route.abort());
+  await page.goto("/");
+  await page.getByRole("button", { name: "Ver un ejemplo" }).click();
+  await expect(page.getByText("No se pudo cargar la lista 69-B")).toBeVisible();
+  await expect(page.locator(".risks").getByText("Sin revisar")).toHaveCount(2);
 });
 
 test("lee un ZIP propio, avisa de lo repetido y de lo dañado", async ({ page }) => {
@@ -52,14 +80,15 @@ test("lee un ZIP propio, avisa de lo repetido y de lo dañado", async ({ page })
   const input = page.locator("input[type=file]");
   await input.setInputFiles([file("sat.zip", zip({ "a.xml": xml, "copia/a.xml": xml, "rota.xml": xml.slice(0, 900) }))]);
   await expect(page.getByRole("tab", { name: "Facturas 1" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Por revisar 2" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Otros problemas 2" })).toBeVisible();
+  await page.getByRole("tab", { name: /Otros problemas/ }).click();
   await expect(page.getByText("Es la misma que a.xml. Se cuenta una vez")).toBeVisible();
   await expect(page.getByText("El XML está dañado o incompleto")).toBeVisible();
 
   await input.setInputFiles([file("otro.zip", zip({ "b.xml": xml }))]);
-  await expect(page.getByRole("tab", { name: "Por revisar 3" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Otros problemas 3" })).toBeVisible();
   await page.getByRole("button", { name: "Empezar de nuevo" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Suelta aquí el ZIP de facturas del SAT");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("¿Qué facturas no vas a poder deducir?");
   check();
 });
 
@@ -76,7 +105,8 @@ test("si el WASM no carga, el respaldo da lo mismo", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("button", { name: "Ver un ejemplo" }).click();
     await expect(page.locator(".progress")).toHaveCount(0, { timeout: 20_000 });
-    return page.locator(".is-net").innerText();
+    await page.getByRole("tab", { name: "Totales" }).click();
+    return (await page.locator(".is-net").innerText()) + (await page.locator(".risks").innerText());
   };
   const fast = await net();
   await page.route("**/*.wasm", (route) => route.abort());
@@ -102,7 +132,7 @@ test("en un teléfono nada se sale de la pantalla", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/");
   await page.getByRole("button", { name: "Ver un ejemplo" }).click();
-  for (const name of [/Por revisar/, /Proveedores/, /Facturas/]) {
+  for (const name of [/Riesgos/, /Proveedores/, /Facturas/, /Otros problemas/]) {
     await page.getByRole("tab", { name }).click();
     await expect(page.locator(".rows-body .row").first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);

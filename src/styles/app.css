@@ -374,6 +374,51 @@ progress::-moz-progress-bar {
   color: var(--color-ink-2);
 }
 
+/* Riesgos */
+.off {
+  color: var(--color-accent);
+  font-weight: 500;
+}
+.demo {
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-paper-2);
+}
+.verdict-line {
+  max-width: none;
+  margin-bottom: var(--space-lg);
+  font-size: clamp(1.44rem, 1rem + 1.6vw, 2.074rem);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.verdict-line .off {
+  font-family: var(--font-body);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.risks th,
+.risks td {
+  width: 1%;
+}
+.risks th:first-child {
+  width: auto;
+  white-space: normal;
+}
+.risks .num {
+  padding-left: var(--space-xl);
+}
+.risks .reason {
+  display: block;
+  font-weight: 400;
+  color: var(--color-muted);
+}
+.risks .group th {
+  padding-top: var(--space-lg);
+  font-weight: 600;
+}
+.risks .is-clear td {
+  color: var(--color-muted);
+}
+
 /* Pestañas */
 .tabs {
   display: flex;
@@ -513,33 +558,33 @@ progress::-moz-progress-bar {
 }
 
 @media (max-width: 80rem) {
-  .ledger,
-  .ledger tbody,
-  .ledger tfoot,
-  .ledger tr {
+  .totals,
+  .totals tbody,
+  .totals tfoot,
+  .totals tr {
     display: block;
   }
-  .ledger thead {
+  .totals thead {
     display: none;
   }
-  .ledger tr {
+  .totals tr {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--space-xs) var(--space-md);
     padding-block: var(--space-md);
   }
-  .ledger th:first-child {
+  .totals th:first-child {
     grid-column: 1 / -1;
   }
-  .ledger th,
-  .ledger td,
-  .ledger .verdict,
-  .ledger .is-net th,
-  .ledger .is-net td {
+  .totals th,
+  .totals td,
+  .totals .verdict,
+  .totals .is-net th,
+  .totals .is-net td {
     padding: 0;
     text-align: left;
   }
-  .ledger td::before {
+  .totals td::before {
     content: attr(data-label);
     display: block;
     font-size: var(--text-xs);
@@ -623,6 +668,35 @@ progress::-moz-progress-bar {
     grid-row: 2;
     text-align: right;
   }
+  .is-partners .is-risk {
+    display: none;
+  }
+  .is-risks .row {
+    grid-template-columns: minmax(0, 1fr) auto !important;
+  }
+  .is-risks .is-kind {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .is-risks .is-total {
+    grid-column: 2;
+    grid-row: 1;
+    font-weight: 500;
+  }
+  .is-risks .is-who {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .is-risks .is-who .code {
+    display: none;
+  }
+  .is-risks .is-detail {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+  .is-risks .is-file {
+    display: none;
+  }
   .is-review .is-who .code {
     display: none;
   }
@@ -631,6 +705,42 @@ progress::-moz-progress-bar {
   }
 }
 @media (max-width: 40rem) {
+  .risks,
+  .risks tbody,
+  .risks tr {
+    display: block;
+  }
+  .risks thead {
+    display: none;
+  }
+  .risks tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-xs) var(--space-md);
+    padding-block: var(--space-md);
+  }
+  .risks .group {
+    padding-bottom: 0;
+  }
+  .risks th:first-child {
+    grid-column: 1 / -1;
+  }
+  .risks th,
+  .risks .num,
+  .risks .group th {
+    padding: 0;
+    text-align: left;
+  }
+  .risks .num::before {
+    content: attr(data-label);
+    display: block;
+    font-size: var(--text-xs);
+    font-weight: 400;
+    color: var(--color-muted);
+  }
+  .risks td:empty {
+    display: none;
+  }
   .tabs {
     gap: var(--space-md);
   }
@@ -640,7 +750,7 @@ progress::-moz-progress-bar {
   .slot {
     padding: var(--space-lg) var(--space-md);
   }
-  .ledger tr {
+  .totals tr {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

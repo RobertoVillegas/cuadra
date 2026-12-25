@@ -1,0 +1,32 @@
+name: Lista 69-B del SAT
+
+# Revisa todos los días si el SAT publicó una lista nueva. Si cambió, la guarda en main, y Cloudflare
+# publica el sitio con ella. Si el SAT cambió el formato, falla y se queda la lista anterior.
+on:
+  schedule:
+    - cron: "23 13 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lista-69b
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: node scripts/lista-69b.ts
+      - name: Guardar si cambió
+        run: |
+          if git diff --quiet -- public/listas; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "datos: lista 69-B con corte al $(head -1 public/listas/69b.txt)" -- public/listas
+          git push

@@ -1,6 +1,6 @@
 import type { Group } from "./invoice.ts";
 import type { Line, Report } from "./summary.ts";
-import { GROUP_NAME, GROUP_SHORT, PARTNER_NAME, PARTNERS_NAME, PROBLEM_NAME } from "./words.ts";
+import { GROUP_NAME, GROUP_SHORT, PARTNER_NAME, PARTNERS_NAME, PROBLEM_NAME, RISK_NAME } from "./words.ts";
 import type { Cell, Column, Sheet } from "./xlsx.ts";
 
 const text = (title: string, width = 14): Column => ({ title, width, type: "text" });
@@ -22,7 +22,7 @@ const line = (l: Line): Cell[] => [l.subtotal, l.discount, l.vat, l.ieps, l.othe
 const ROWS: Group[] = ["pue", "ppd", "noMethod", "credit"];
 
 /** El libro de Excel con lo mismo que se ve en pantalla. Importes en pesos. */
-export function workbook({ filter, invoices, ledger, partners, review }: Report): Sheet[] {
+export function workbook({ filter, invoices, ledger, partners, risks, review }: Report): Sheet[] {
   const { direction } = filter;
   const partner = PARTNER_NAME[direction];
   const counterpart = (v: { issuer: string; issuerName: string; receiver: string; receiverName: string }): [string, string] =>
@@ -43,11 +43,39 @@ export function workbook({ filter, invoices, ledger, partners, review }: Report)
   if (ledger.transfers) summary.push([GROUP_NAME.transfer, ledger.transfers, ...blank]);
 
   return [
+    {
+      name: "Riesgos",
+      columns: [
+        text("Riesgo", 28),
+        text("Detalle", 70),
+        money("Deducción"),
+        money("IVA"),
+        { title: "Fecha", width: 12, type: "date" },
+        text("Folio"),
+        text(`RFC ${partner.toLowerCase()}`, 16),
+        text(partner, 44),
+        money("Total"),
+        text("UUID", 40),
+        text("Archivo", 44),
+      ],
+      rows: risks.items.map(({ kind, detail, deduction, vat, invoice: v }) => [
+        RISK_NAME[kind],
+        detail,
+        deduction / 100,
+        vat / 100,
+        v.date,
+        v.folio,
+        ...counterpart(v),
+        v.total / 100,
+        v.uuid,
+        v.file,
+      ]),
+    },
     { name: "Resumen", columns: [text("Concepto", 34), count("CFDI"), ...LINE], rows: summary, bold: (row) => row[0] === NET },
     {
       name: PARTNERS_NAME[direction],
-      columns: [text("RFC", 16), text(partner, 44), count("CFDI"), ...LINE],
-      rows: partners.map((p) => [p.rfc, p.name, p.count, ...line(p)]),
+      columns: [text("RFC", 16), text(partner, 44), count("CFDI"), ...LINE, money("En riesgo")],
+      rows: partners.map((p) => [p.rfc, p.name, p.count, ...line(p), p.atRisk ? p.atRisk / 100 : null]),
     },
     {
       name: "Facturas",

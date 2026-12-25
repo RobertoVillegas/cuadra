@@ -1,5 +1,7 @@
+import type { Blacklist } from "./blacklist.ts";
 import type { Group, Invoice, Problem } from "./invoice.ts";
 import type { Duplicate, Library, Unread } from "./library.ts";
+import { findRisks, settlements, type Risks } from "./risk.ts";
 
 export type Direction = "received" | "issued";
 export type Filter = { me: string; direction: Direction; /** "2026-11", o vacío para todo. */ month: string };
@@ -100,19 +102,19 @@ export function ledger(invoices: Invoice[]): Ledger {
   return result;
 }
 
-export type Partner = Line & { rfc: string; name: string };
+export type Partner = Line & { rfc: string; name: string; /** Total de sus facturas en riesgo. */ atRisk: number };
 
-/** Totales por contraparte: proveedores si son recibidas, clientes si son emitidas. */
-export function partners(invoices: Invoice[], direction: Direction): Partner[] {
+/** Totales por contraparte: proveedores si son recibidas, clientes si son emitidas. Primero los de más riesgo. */
+export function partners(invoices: Invoice[], direction: Direction, atRisk: Map<string, number> = new Map()): Partner[] {
   const all = new Map<string, Partner>();
   for (const v of invoices) {
     if (v.group === "payment" || v.group === "transfer" || v.group === "payroll") continue;
     const [rfc, name] = direction === "received" ? [v.issuer, v.issuerName] : [v.receiver, v.receiverName];
     let partner = all.get(rfc);
-    if (!partner) all.set(rfc, (partner = { rfc, name, ...emptyLine() }));
+    if (!partner) all.set(rfc, (partner = { rfc, name, atRisk: atRisk.get(rfc) ?? 0, ...emptyLine() }));
     addTo(partner, v, v.group === "credit" ? -1 : 1);
   }
-  return [...all.values()].toSorted((a, b) => b.total - a.total);
+  return [...all.values()].toSorted((a, b) => b.atRisk - a.atRisk || b.total - a.total);
 }
 
 export type Review = { id: string; problem: Problem; invoice: Invoice | null; file: string; gap: number };
@@ -143,16 +145,20 @@ export type Report = {
   invoices: Invoice[];
   ledger: Ledger;
   partners: Partner[];
+  risks: Risks;
   review: Review[];
 };
 
-export function report(library: Library, filter: Filter): Report {
+/** Sin `blacklist` no se revisa la lista 69-B: quien llama debe decirlo. */
+export function report(library: Library, filter: Filter, blacklist: Blacklist | null): Report {
   const invoices = select(library.invoices, filter);
+  const risks = findRisks(invoices, filter.direction, settlements(library.invoices), blacklist);
   return {
     filter,
     invoices,
     ledger: ledger(invoices),
-    partners: partners(invoices, filter.direction),
+    partners: partners(invoices, filter.direction, risks.lostByIssuer),
+    risks,
     review: review(invoices, library.duplicates, library.unread, filter),
   };
 }

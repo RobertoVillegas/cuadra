@@ -57,6 +57,14 @@ test "los nodos de nomina y los pagos no se confunden con la factura" {
     assert v1.pagado == 205_000_000
 }
 
+test "que factura liquida cada pago, y como se pago" {
+    let d = of("""
+<c:Comprobante Version="4.0"><c:Conceptos><c:Concepto ClaveProdServ="15101514" Importe="1"/><c:Concepto ClaveProdServ="15101500"/></c:Conceptos><c:Complemento><p:Pagos><p:Totales MontoTotalPagos="330"/><p:Pago Monto="100" FormaDePagoP="01"><p:DoctoRelacionado IdDocumento="ab-1" ImpPagado="60"/><p:DoctoRelacionado ImpPagado="40.5" IdDocumento="ab-2"><p:ImpuestosDR/></p:DoctoRelacionado></p:Pago><p:Pago Monto="10" TipoCambioP="20"><p:DoctoRelacionado IdDocumento="ab-3"/></p:Pago></p:Pagos><x:Otro><x:Nodo><x:DoctoRelacionado IdDocumento="no"/></x:Nodo></x:Otro></c:Complemento></c:Comprobante>
+""")
+    assert d.liquida == "AB-1,60000000,01,100000000;AB-2,40500000,01,100000000;AB-3,10000000,,200000000;"
+    assert d.n_combustible == 1 && d.pagado == 330_000_000
+}
+
 test "lo que no se puede leer se dice" {
     assert of("<retenciones:Retenciones Version=\"2.0\"/>").status == NOT_CFDI
     assert of("<Comprobante version=\"3.2\"/>").status == OLD_VERSION

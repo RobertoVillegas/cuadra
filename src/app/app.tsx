@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import type { Standing } from "../data/blacklist.ts";
 import { countDirections, months, owners, report, type Direction, type Filter } from "../data/summary.ts";
-import { DIRECTION_NAME, integer, monthName, PARTNERS_NAME, plural } from "../data/words.ts";
+import { DIRECTION_NAME, integer, longDate, monthName, PARTNERS_NAME, plural } from "../data/words.ts";
 import type { Source } from "../reader/collect.ts";
 import { download, fromDrop, fromList } from "./files.ts";
 import { LedgerTable } from "./ledger.tsx";
-import { InvoiceList, PartnerList, ReviewList } from "./lists.tsx";
+import { InvoiceList, PartnerList, ReviewList, RiskList } from "./lists.tsx";
+import { RiskTable } from "./risks.tsx";
+import { useBlacklist, type BlacklistState } from "./use-blacklist.ts";
 import { useLibrary } from "./use-library.ts";
 
 const SAMPLE_SIZE = 1200;
@@ -66,13 +69,18 @@ function FileButton({ label, primary, onSources }: { label: string; primary?: bo
   );
 }
 
-function Welcome({ onSources, onSample }: { onSources: (sources: Source[]) => void; onSample: () => void }) {
+function Welcome({ list, onSources, onSample }: { list: BlacklistState; onSources: (sources: Source[]) => void; onSample: () => void }) {
+  const checked =
+    typeof list === "object"
+      ? `Compara a tus proveedores con ${integer.format(list.people.size)} contribuyentes de la lista 69-B, con corte al ${longDate(list.cutoff)}.`
+      : "Compara a tus proveedores con la lista 69-B, la de empresas que facturan operaciones simuladas.";
   return (
     <main className="welcome container">
       <div className="slot">
-        <h1>Suelta aquí el ZIP de facturas del SAT</h1>
+        <h1>¿Qué facturas no vas a poder deducir?</h1>
         <p className="lead">
-          Cuadra suma tus CFDI y te dice cuáles no cuadran, cuáles están repetidos y cuánto va con cada proveedor y cliente.
+          Suelta el ZIP del SAT y ve cuánto dinero tienes en riesgo: proveedores en la lista negra, pagos en efectivo y complementos que
+          faltan.
         </p>
         <div className="actions">
           <FileButton label="Elegir archivos" primary onSources={onSources} />
@@ -87,8 +95,8 @@ function Welcome({ onSources, onSample }: { onSources: (sources: Source[]) => vo
           <dd>Tus facturas se leen dentro del navegador. Al cerrar la pestaña no queda nada guardado.</dd>
         </div>
         <div>
-          <dt>CFDI 3.3 y 4.0</dt>
-          <dd>Lee ZIP, carpetas y XML sueltos. Convierte a pesos con el tipo de cambio de cada factura.</dd>
+          <dt>Con la lista vigente del SAT</dt>
+          <dd>{checked}</dd>
         </div>
         <div>
           <dt>No consulta al SAT</dt>
@@ -99,14 +107,16 @@ function Welcome({ onSources, onSample }: { onSources: (sources: Source[]) => vo
   );
 }
 
-type Tab = "review" | "partners" | "invoices";
-const TABS: Tab[] = ["review", "partners", "invoices"];
+type Tab = "risks" | "partners" | "invoices" | "totals" | "review";
+const TABS: Tab[] = ["risks", "partners", "invoices", "totals", "review"];
 
 export function App() {
   const { library, progress, error, add, reset } = useLibrary();
   const over = useDrop(add);
   const [chosen, setChosen] = useState<Partial<Filter>>({});
-  const [tab, setTab] = useState<Tab>("review");
+  const [tab, setTab] = useState<Tab>("risks");
+  const list = useBlacklist();
+  const [invented, setInvented] = useState<[string, Standing][]>([]);
   const [query, setQuery] = useState("");
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState(false);
@@ -117,16 +127,22 @@ export function App() {
   const direction: Direction = chosen.direction ?? (counts.issued > counts.received ? "issued" : "received");
   const month = chosen.month ?? "";
   const periods = useMemo(() => months(library.invoices), [library]);
-  const current = useMemo(() => report(library, { me, direction, month }), [library, me, direction, month]);
+  const blacklist = useMemo(
+    () => (typeof list === "object" ? { ...list, people: invented.length ? new Map([...list.people, ...invented]) : list.people } : null),
+    [list, invented],
+  );
+  const current = useMemo(() => report(library, { me, direction, month }, blacklist), [library, me, direction, month, blacklist]);
 
   const sample = async () => {
-    const { sampleZip } = await import("../data/sample.ts");
+    const { sampleZip, SAMPLE_BLACKLIST } = await import("../data/sample.ts");
+    setInvented(SAMPLE_BLACKLIST);
     add([{ name: "ejemplo.zip", blob: sampleZip(SAMPLE_SIZE) }]);
   };
   const restart = () => {
     reset();
     setChosen({});
-    setTab("review");
+    setInvented([]);
+    setTab("risks");
     setQuery("");
     setExportError(false);
   };
@@ -149,10 +165,12 @@ export function App() {
     setTab("invoices");
   }, []);
 
-  const names: Record<Tab, [string, number]> = {
-    review: ["Por revisar", current.review.length],
+  const names: Record<Tab, [string, number?]> = {
+    risks: ["Riesgos", current.risks.items.length],
     partners: [PARTNERS_NAME[direction], current.partners.length],
     invoices: ["Facturas", current.invoices.length],
+    totals: ["Totales"],
+    review: ["Otros problemas", current.review.length],
   };
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -209,7 +227,7 @@ export function App() {
         {exportError && <p className="alert">No se pudo crear el Excel. Prueba con un solo mes para que pese menos.</p>}
       </div>
 
-      {!loaded && !nothing && !working && <Welcome onSources={add} onSample={sample} />}
+      {!loaded && !nothing && !working && <Welcome list={list} onSources={add} onSample={sample} />}
       {nothing && !working && (
         <main className="container desk">
           <div className="none">
@@ -259,7 +277,10 @@ export function App() {
             </div>
           </div>
 
-          <LedgerTable ledger={current.ledger} />
+          {invented.length > 0 && (
+            <p className="demo">Estás viendo un ejemplo: las facturas, los proveedores y sus problemas son inventados.</p>
+          )}
+          <RiskTable risks={current.risks} direction={direction} list={list} />
 
           <section>
             <h2 className="visually-hidden">Detalle</h2>
@@ -276,11 +297,14 @@ export function App() {
                   tabIndex={tab === t ? 0 : -1}
                   onClick={() => setTab(t)}
                 >
-                  {names[t][0]} <span className="count">{integer.format(names[t][1])}</span>
+                  {names[t][0]}
+                  {names[t][1] !== undefined && <span className="count"> {integer.format(names[t][1])}</span>}
                 </button>
               ))}
             </div>
             <div id="panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+              {tab === "risks" && <RiskList items={current.risks.items} direction={direction} />}
+              {tab === "totals" && <LedgerTable ledger={current.ledger} />}
               {tab === "review" && <ReviewList items={current.review} direction={direction} />}
               {tab === "partners" && <PartnerList items={current.partners} direction={direction} onPick={pickPartner} />}
               {tab === "invoices" && <InvoiceList items={current.invoices} direction={direction} query={query} onQuery={setQuery} />}

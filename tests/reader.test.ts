@@ -29,6 +29,15 @@ const CASES: Record<string, string> = {
   "pagos 2.0": invoice(
     `<c:Complemento><p:Pagos xmlns:p="p"><p:Totales MontoTotalPagos="116.00" TotalTrasladosImpuestoIVA16="16" TotalTrasladosImpuestoIVA8="1.5"/><p:Pago Monto="999"/></p:Pagos></c:Complemento>`,
   ),
+  "pago repartido entre facturas": invoice(
+    `<c:Complemento><p:Pagos xmlns:p="p"><p:Pago Monto="100" FormaDePagoP=" 01 "><p:DoctoRelacionado IdDocumento=" ab-1 " ImpPagado="60"/><p:DoctoRelacionado IdDocumento="ab-2"><p:ImpuestosDR><p:DoctoRelacionado IdDocumento="no"/></p:ImpuestosDR></p:DoctoRelacionado></p:Pago><p:Pago Monto="3.5" TipoCambioP="17.1234"><p:DoctoRelacionado/></p:Pago><p:Otro><p:DoctoRelacionado IdDocumento="no"/></p:Otro></p:Pagos></c:Complemento>`,
+  ),
+  "importe de pago inválido": invoice(
+    `<c:Complemento><p:Pagos xmlns:p="p"><p:Pago Monto="1"><p:DoctoRelacionado IdDocumento="a" ImpPagado="uno"/></p:Pago></p:Pagos></c:Complemento>`,
+  ),
+  "gasolina y otros conceptos": invoice(
+    `<c:Conceptos><c:Concepto ClaveProdServ="15101514" Importe="1"/><c:Concepto ClaveProdServ="15101505"/><c:Concepto ClaveProdServ="15101500"/></c:Conceptos>`,
+  ),
   "dos complementos": invoice(
     `<c:Complemento><i:ImpuestosLocales xmlns:i="i" TotaldeTraslados="3.10" TotaldeRetenciones="1"/></c:Complemento><c:Complemento><t:TimbreFiscalDigital xmlns:t="t" UUID="abc-def"/></c:Complemento>`,
   ),

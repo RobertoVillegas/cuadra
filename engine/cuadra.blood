@@ -11,7 +11,7 @@
 namespace cuadra
 
 const HEADER: u64 = 16
-pub const NUMS: u64 = 19
+pub const NUMS: u64 = 20
 
 // Estado de cada archivo (columna 0).
 const OK: u64 = 0
@@ -67,6 +67,15 @@ pub struct Doc {
     pagado: i64 = 0
     pago_iva: i64 = 0
     pago_totales: bool = false
+    /// Conceptos que son combustible para vehículos.
+    n_combustible: u64 = 0
+    /// Lo que liquida cada complemento de pago: "UUID,importe,forma,pesos del pago;" por documento.
+    /// El importe va en la moneda de la factura, y los dos números en millonésimas.
+    liquida: str = ""
+    // El `Pago` que se está leyendo.
+    pago_forma: str = ""
+    pago_monto: i64 = 0
+    pago_pesos: i64 = 0
     bad: bool = false
 }
 
@@ -153,7 +162,13 @@ fn party(mut d: Doc, tag: [u8], name: [u8], v: [u8]) {
     }
 }
 
+/// Claves del SAT de turbosina, diésel, combustible marítimo y gasolinas.
+fn is_fuel(key: [u8]) -> bool {
+    key == b"15101504" || key == b"15101505" || key == b"15101509" || key == b"15101514" || key == b"15101515"
+}
+
 fn item(mut d: Doc, name: [u8], v: [u8]) {
+    if name == b"ClaveProdServ" && is_fuel(v) { d.n_combustible += 1 }
     if name == b"Importe" { d.conceptos = d.conceptos.saturating_add(d.amount(v)) }
     else if name == b"Descuento" { d.desc_conceptos = d.desc_conceptos.saturating_add(d.amount(v)) }
 }
@@ -193,10 +208,17 @@ fn extra(mut d: Doc, tag: [u8], name: [u8], v: [u8]) {
 
 /// Un `Pago`: el complemento 1.0 no trae `Totales`, así que se suma pago por pago en pesos.
 fn payment(mut d: Doc, amount: i64, rate: i64) {
-    if d.pago_totales { return }
     let r: i64 = if rate == 0 { 1_000_000 } else { rate }
     let pesos = amount.to_f64() * r.to_f64() / 1_000_000.0
-    if pesos.abs() < 1_000_000_000_000_000_000.0 { d.pagado = d.pagado.saturating_add(pesos.round().to_i64()) }
+    d.pago_monto = amount
+    d.pago_pesos = if pesos.abs() < 1_000_000_000_000_000_000.0 { pesos.round().to_i64() } else { 0 }
+    if !d.pago_totales { d.pagado = d.pagado.saturating_add(d.pago_pesos) }
+}
+
+/// Una factura liquidada por el `Pago` actual. Sin `ImpPagado`, el pago completo es de ella.
+fn settle(mut d: Doc, uuid: str, amount: Option<i64>) {
+    let n = amount.unwrap_or(d.pago_monto)
+    d.liquida.push("$uuid,$n,${d.pago_forma},${d.pago_pesos};")
 }
 
 pub fn read(src: [u8]) -> Doc fails { xml.Error } {
@@ -209,6 +231,7 @@ pub fn read(src: [u8]) -> Doc fails { xml.Error } {
     let depth: u64 = 0
     let roots: u64 = 0
     let section = Section.Other
+    let in_payment = false
     loop {
         match s.next()? {
             .Token { token } => {
@@ -241,10 +264,15 @@ pub fn read(src: [u8]) -> Doc fails { xml.Error } {
                     if is_item { d.n_conceptos += 1 }
                     let is_tax = section == Section.Taxes && depth == 4
                     let is_payment = section == Section.Extra && depth == 4 && tag == b"Pago"
-                    if depth == 1 || is_item || is_tax || section == Section.Head && depth == 2 || section == Section.Extra && depth <= 4 {
+                    if depth <= 4 { in_payment = is_payment }
+                    let is_settled = in_payment && depth == 5 && tag == b"DoctoRelacionado"
+                    if is_payment { d.pago_forma = "" }
+                    if depth == 1 || is_item || is_tax || section == Section.Head && depth == 2 || section == Section.Extra && depth <= 4 || is_settled {
                         let kind: [u8] = buf[0..0]
                         let sum: i64 = 0
                         let rate: i64 = 0
+                        let uuid = ""
+                        let share: Option<i64> = .None
                         let attrs = token.attrs(buf)
                         while attrs.next(buf) is .Some(a) {
                             let name = buf[a.local_start..a.name_end]
@@ -258,10 +286,15 @@ pub fn read(src: [u8]) -> Doc fails { xml.Error } {
                             } else if is_payment {
                                 if name == b"Monto" { sum = d.amount(v) }
                                 else if name == b"TipoCambioP" { rate = d.amount(v) }
+                                else if name == b"FormaDePagoP" { d.pago_forma = text(v, 8) }
+                            } else if is_settled {
+                                if name == b"IdDocumento" { uuid = upper(text(v, 64)) }
+                                else if name == b"ImpPagado" { share = .Some(d.amount(v)) }
                             } else { extra(mut d, tag, name, v) }
                         }
                         if is_tax { tax(mut d, tag, kind, sum) }
                         else if is_payment { payment(mut d, sum, rate) }
+                        else if is_settled { settle(mut d, uuid, share) }
                     }
                     if token.kind is .EmptyTag {
                         depth -= 1
@@ -302,7 +335,8 @@ fn Doc.write(d: Doc, mut strings: std.bytes.Bytes, mut nums: [f64], row: u64) {
     field(mut strings, d.emisor_nombre, false)
     field(mut strings, d.receptor, false)
     field(mut strings, d.receptor_nombre, false)
-    field(mut strings, d.uso, true)
+    field(mut strings, d.uso, false)
+    field(mut strings, d.liquida, true)
     let at = row * NUMS
     nums[at] = d.status.to_f64()
     nums[at + 1] = d.subtotal.to_f64()
@@ -323,6 +357,7 @@ fn Doc.write(d: Doc, mut strings: std.bytes.Bytes, mut nums: [f64], row: u64) {
     nums[at + 16] = d.n_conceptos.to_f64()
     nums[at + 17] = d.pagado.to_f64()
     nums[at + 18] = d.pago_iva.to_f64()
+    nums[at + 19] = d.n_combustible.to_f64()
 }
 
 fn u32_at(data: [u8], i: u64) -> u64 {
