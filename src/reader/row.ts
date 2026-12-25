@@ -106,10 +106,10 @@ export function emptyRow(status: Status = STATUS.ok): Row {
 export type Packed = { count: number; texts: string; nums: Float64Array };
 
 export function unpack({ count, texts, nums }: Packed): Array<Row> {
-  const lines = texts.split("\x1e");
+  const lines = texts.split("\u001e");
   const rows: Array<Row> = [];
   for (let r = 0; r < count; r++) {
-    const fields = lines[r]!.split("\x1f");
+    const fields = lines[r]!.split("\u001f");
     const row: Record<string, string | number> = {};
     for (let i = 0; i < TEXTS.length; i++) {
       row[TEXTS[i]!] = fields[i]!;
@@ -125,5 +125,5 @@ export function unpack({ count, texts, nums }: Packed): Array<Row> {
 export function pack(rows: Array<Row>): Packed {
   const nums = new Float64Array(rows.length * NUMS);
   rows.forEach((row, r) => NUMBERS.forEach((key, i) => (nums[r * NUMS + i] = row[key])));
-  return { count: rows.length, texts: rows.map((row) => TEXTS.map((key) => row[key]).join("\x1f") + "\x1e").join(""), nums };
+  return { count: rows.length, texts: rows.map((row) => TEXTS.map((key) => row[key]).join("\u001f") + "\u001e").join(""), nums };
 }
