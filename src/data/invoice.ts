@@ -68,6 +68,9 @@ const twoDecimals = new Intl.NumberFormat("es-MX", { minimumFractionDigits: 2, m
 const upToSixDecimals = new Intl.NumberFormat("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
 // `|| 0` turns -0 into 0.
 export const money = (cents: number): string => twoDecimals.format(cents / 100 || 0);
+const noDecimals = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 0 });
+/** For headlines, where cents only get in the way. */
+export const wholePesos = (cents: number): string => noDecimals.format(cents / 100 || 0);
 const exactMoney = (micros: number): string => `$${upToSixDecimals.format(micros / 1e6)}`;
 
 const DEFAULT_DECIMALS = 2;

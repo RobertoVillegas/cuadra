@@ -1,4 +1,5 @@
-import { money } from "../data/invoice.ts";
+import type { ReactNode } from "react";
+import { money, wholePesos } from "../data/invoice.ts";
 import type { Direction } from "../data/summary.ts";
 import { vatDue, vatDueWithoutRisk } from "../data/vat.ts";
 import type { Vat, VatMonth } from "../data/vat.ts";
@@ -76,7 +77,9 @@ function stepsOf(month: VatMonth): Array<Step> {
     { name: "Si acreditas todo", sign: "=", cents: vatDue(month), tone: "sum" },
     {
       name: "IVA en riesgo",
-      reason: plural(riskCount, "factura que quizá no puedas acreditar", "facturas que quizá no puedas acreditar"),
+      reason: riskCount
+        ? plural(riskCount, "factura que quizá no puedas acreditar", "facturas que quizá no puedas acreditar")
+        : "Ninguna factura de este mes",
       sign: "+",
       cents: atRisk,
       tone: "risk",
@@ -85,31 +88,38 @@ function stepsOf(month: VatMonth): Array<Step> {
   ];
 }
 
-function Statement({ month }: { month: VatMonth }) {
+function Statement({ month, onBack, children }: { month: VatMonth; onBack: () => void; children: ReactNode }) {
   const due = vatDueWithoutRisk(month);
   return (
     <>
-      <h3 className="verdict-line">
-        <span className="figure">${money(Math.abs(due))}</span> de IVA {verdict(due)}
+      <button type="button" className="link" onClick={onBack}>
+        Ver todos los meses
+      </button>
+      <h2 className="verdict-line">
+        ${wholePesos(Math.abs(due))} de IVA {verdict(due)}
         {month.atRisk > 0 && ", sin contar lo que está en riesgo"}
-      </h3>
-      <table className="ledger statement">
-        <caption className="visually-hidden">IVA de {monthName(month.month)}</caption>
-        <tbody>
-          {stepsOf(month).map(({ name, reason, sign, cents, tone }) => (
-            <tr key={name} className={tone && `is-${tone}`}>
-              <th scope="row">
-                {name}
-                {reason && <span className="reason">{reason}</span>}
-              </th>
-              <td className={tone === "risk" && cents ? "num off" : "num"}>
-                <span className="sign">{sign}</span> {signed(cents)}
-                {sign === "=" && <span className="reason">{verdict(cents)}</span>}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      </h2>
+      <div className="split">
+        <table className="ledger statement">
+          <caption className="visually-hidden">IVA de {monthName(month.month)}</caption>
+          <tbody>
+            {stepsOf(month).map(({ name, reason, sign, cents, tone }) => (
+              <tr key={name} className={tone && `is-${tone}`}>
+                <th scope="row">
+                  {name}
+                  {reason && <span className="reason">{reason}</span>}
+                </th>
+                <td className="sign">{sign}</td>
+                <td className={tone === "risk" && cents ? "num off" : "num"}>
+                  {signed(cents)}
+                  {sign === "=" && <span className="reason">{verdict(cents)}</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {children}
+      </div>
     </>
   );
 }
@@ -163,12 +173,21 @@ export function VatPanel({ vat, month, counts, hasList, hasMetadata, onPick }: P
   if (vat.months.length === 0 || (month && !current)) {
     return <p className="blank">No hay IVA cobrado ni pagado en esta selección.</p>;
   }
+  const notes = <Notes vat={vat} month={month} hasList={hasList} hasMetadata={hasMetadata} />;
   return (
     <div className="vat">
       {counts.issued === 0 && <p className="alert">No hay facturas emitidas por este RFC: falta todo el IVA que cobraste.</p>}
       {counts.received === 0 && <p className="alert">No hay facturas recibidas por este RFC: falta todo el IVA que pagaste.</p>}
-      {current ? <Statement month={current} /> : <Months months={vat.months} onPick={onPick} />}
-      <Notes vat={vat} month={month} hasList={hasList} hasMetadata={hasMetadata} />
+      {current ? (
+        <Statement month={current} onBack={() => onPick("")}>
+          {notes}
+        </Statement>
+      ) : (
+        <>
+          <Months months={vat.months} onPick={onPick} />
+          {notes}
+        </>
+      )}
     </div>
   );
 }

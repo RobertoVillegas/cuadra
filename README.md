@@ -43,15 +43,15 @@ Es una estimación para revisar, no para presentar tal cual.
 
 ## Qué entra y qué sale
 
-| Entra                                                 | Sale                                                                              |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------- |
-| ZIP del SAT, uno o varios, incluso uno dentro de otro | **Riesgos:** cada factura con problema, el motivo, la deducción y el IVA en juego |
-| Carpetas y XML sueltos                                | **Proveedores o clientes:** totales por RFC, primero los de más riesgo            |
-| CFDI 3.3 y 4.0, en cualquier moneda                   | **Facturas:** una fila por CFDI, con buscador                                     |
-| Metadatos del SAT, en ZIP o TXT                       | **Totales:** IVA, IEPS, retenciones y notas de crédito                            |
-|                                                       | **IVA por mes:** con y sin lo que está en riesgo                                  |
-|                                                       | **Otros problemas:** lo repetido, lo dañado y lo que no suma                      |
-|                                                       | **Excel** con todo lo anterior                                                    |
+| Entra                                                 | Sale                                                                   |
+| ----------------------------------------------------- | ---------------------------------------------------------------------- |
+| ZIP del SAT, uno o varios, incluso uno dentro de otro | **Riesgos:** cuánto está en juego por motivo, y qué facturas son       |
+| Carpetas y XML sueltos                                | **Proveedores o clientes:** totales por RFC, primero los de más riesgo |
+| CFDI 3.3 y 4.0, en cualquier moneda                   | **Facturas:** una fila por CFDI, con buscador                          |
+| Metadatos del SAT, en ZIP o TXT                       | **Totales:** IVA, IEPS, retenciones y notas de crédito                 |
+|                                                       | **IVA por mes:** con y sin lo que está en riesgo                       |
+|                                                       | **Otros problemas:** lo repetido, lo dañado y lo que no suma           |
+|                                                       | **Excel** con todo lo anterior                                         |
 
 Se filtra por RFC, mes, recibidas o emitidas. No lee PDF ni CFDI 3.2 o anteriores.
 
@@ -98,9 +98,9 @@ El motor abre el ZIP y lee los XML. Está escrito en [Blood](https://blood-lang.
 
 | 20,000 facturas, `bun run bench`                | Tiempo    |
 | ----------------------------------------------- | --------- |
-| **Motor en Blood:** abrir, leer y clasificar    | **0.5 s** |
-| Respaldo en TypeScript: lo mismo                | 2.7 s     |
-| `fflate` + `fast-xml-parser`: solo abrir y leer | 2.5 s     |
+| **Motor en Blood:** abrir, leer y clasificar    | **0.6 s** |
+| Respaldo en TypeScript: lo mismo                | 2.6 s     |
+| `fflate` + `fast-xml-parser`: solo abrir y leer | 2.7 s     |
 
 ### Desarrollo
 

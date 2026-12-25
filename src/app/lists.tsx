@@ -23,13 +23,14 @@ const Detail = ({ text }: { text: string }) => (
   </span>
 );
 
+const RISK_KIND_COLUMN: TableColumn<Risk> = {
+  key: "kind",
+  title: "Riesgo",
+  width: "15rem",
+  render: ({ kind }) => <span className={RISK_LEVEL[kind] === "lost" ? "off" : undefined}>{RISK_NAME[kind]}</span>,
+};
+
 const riskColumns = (direction: Direction): Array<TableColumn<Risk>> => [
-  {
-    key: "kind",
-    title: "Riesgo",
-    width: "15rem",
-    render: ({ kind }) => <span className={RISK_LEVEL[kind] === "lost" ? "off" : undefined}>{RISK_NAME[kind]}</span>,
-  },
   {
     key: "who",
     title: PARTNER_NAME[direction],
@@ -62,10 +63,24 @@ const riskColumns = (direction: Direction): Array<TableColumn<Risk>> => [
   },
 ];
 
-export function RiskList({ items, direction }: { items: Array<Risk>; direction: Direction }) {
-  const columns = useMemo(() => riskColumns(direction), [direction]);
+type RiskListProps = {
+  items: Array<Risk>;
+  direction: Direction;
+  /** `false` when they're all of the same kind and the title already says it. */
+  hasKind: boolean;
+};
+
+export function RiskList({ items, direction, hasKind }: RiskListProps) {
+  const columns = useMemo(() => [...(hasKind ? [RISK_KIND_COLUMN] : []), ...riskColumns(direction)], [direction, hasKind]);
   return items.length > 0 ? (
-    <Table label="Riesgos" layout="is-risks" items={items} columns={columns} idOf={({ id }) => id} rowHeight={{ wide: 64, narrow: 148 }} />
+    <Table
+      label="Riesgos"
+      layout="is-risks"
+      items={items}
+      columns={columns}
+      idOf={({ id }) => id}
+      rowHeight={{ wide: 64, narrow: hasKind ? 148 : 124 }}
+    />
   ) : (
     <p className="blank">No encontré riesgos en estas facturas.</p>
   );
@@ -124,17 +139,17 @@ const partnerColumns = (direction: Direction, onPick: (rfc: string) => void): Ar
       </button>
     ),
   },
-  { key: "count", title: "CFDI", width: "6rem", isNumeric: true, render: (partner) => count(partner.count) },
-  { key: "subtotal", title: "Subtotal", width: "minmax(0, 1fr)", isNumeric: true, render: ({ subtotal }) => money(subtotal) },
-  { key: "vat", title: "IVA", width: "minmax(0, 1fr)", isNumeric: true, render: ({ vat }) => money(vat) },
+  { key: "count", title: "CFDI", width: "4rem", isNumeric: true, render: (partner) => count(partner.count) },
+  { key: "subtotal", title: "Subtotal", width: "minmax(6.5rem, 1fr)", isNumeric: true, render: ({ subtotal }) => money(subtotal) },
+  { key: "vat", title: "IVA", width: "minmax(6.5rem, 1fr)", isNumeric: true, render: ({ vat }) => money(vat) },
   {
     key: "risk",
     title: "En riesgo",
-    width: "minmax(0, 1fr)",
+    width: "minmax(6.5rem, 1fr)",
     isNumeric: true,
     render: ({ atRisk }) => atRisk !== 0 && <span className="off">{money(atRisk)}</span>,
   },
-  { key: "total", title: "Total", width: "minmax(0, 1fr)", isNumeric: true, render: ({ total }) => money(total) },
+  { key: "total", title: "Total", width: "minmax(6.5rem, 1fr)", isNumeric: true, render: ({ total }) => money(total) },
 ];
 
 type PartnerListProps = { items: Array<Partner>; direction: Direction; onPick: (rfc: string) => void };

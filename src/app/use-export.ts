@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { Report } from "../data/summary.ts";
 import type { VatMonth } from "../data/vat.ts";
 import { DIRECTION_NAME } from "../data/words.ts";
@@ -22,5 +22,6 @@ export function useExport() {
       setState("failed");
     }
   };
-  return { isExporting: state === "working", hasExportError: state === "failed", save, clearError: () => setState("idle") };
+  const clearError = useCallback(() => setState("idle"), []);
+  return { isExporting: state === "working", hasExportError: state === "failed", save, clearError };
 }

@@ -6,12 +6,14 @@ type Props = {
   hasActions: boolean;
   canExport: boolean;
   isExporting: boolean;
+  /** With the made-up invoices on screen, new files replace them. */
+  isSample: boolean;
   onRestart: () => void;
   onSources: (sources: Array<Source>) => void;
   onExport: () => void;
 };
 
-export function Header({ hasActions, canExport, isExporting, onRestart, onSources, onExport }: Props) {
+export function Header({ hasActions, canExport, isExporting, isSample, onRestart, onSources, onExport }: Props) {
   return (
     <header className="top container">
       <a
@@ -30,7 +32,7 @@ export function Header({ hasActions, canExport, isExporting, onRestart, onSource
           <button type="button" className="btn btn--quiet" onClick={onRestart}>
             Empezar de nuevo
           </button>
-          <FileButton label="Agregar archivos" onSources={onSources} />
+          <FileButton label={isSample ? "Usar mis facturas" : "Agregar archivos"} onSources={onSources} />
           <button type="button" className="btn btn--primary" onClick={onExport} disabled={!canExport} aria-busy={isExporting}>
             {isExporting ? "Preparando el Excel" : "Exportar a Excel"}
           </button>

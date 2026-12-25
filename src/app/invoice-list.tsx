@@ -43,11 +43,11 @@ const invoiceColumns = (direction: Direction, statuses: ReadonlyMap<string, stri
   {
     key: "date",
     title: "Fecha",
-    width: "7rem",
+    width: "5.5rem",
     render: ({ date }) => shortDate(date),
     compare: (a, b) => compareText(a.date, b.date),
   },
-  { key: "folio", title: "Folio", width: "8rem", render: (invoice) => <InvoiceCode {...invoice} /> },
+  { key: "folio", title: "Folio", width: "6.5rem", render: (invoice) => <InvoiceCode {...invoice} /> },
   {
     key: "who",
     title: PARTNER_NAME[direction],
@@ -58,32 +58,37 @@ const invoiceColumns = (direction: Direction, statuses: ReadonlyMap<string, stri
   {
     key: "group",
     title: "Tipo",
-    width: "9rem",
+    width: "7.5rem",
     render: ({ uuid, group }) => (statuses.get(uuid) ? <span className="off">Cancelada</span> : GROUP_SHORT[group]),
   },
   {
     key: "subtotal",
     title: "Subtotal",
-    width: "minmax(0, 0.8fr)",
+    width: "minmax(6.5rem, 0.8fr)",
     isNumeric: true,
-    render: ({ subtotal }) => money(subtotal),
+    // A payment complement has no subtotal: it settles other invoices.
+    render: ({ group, subtotal }) => group !== "payment" && money(subtotal),
   },
   {
     key: "vat",
     title: "IVA",
-    width: "minmax(0, 0.7fr)",
+    width: "minmax(6rem, 0.7fr)",
     isNumeric: true,
     render: (invoice) => money(amountsOf(invoice).vat),
   },
   {
     key: "total",
     title: "Total",
-    width: "minmax(0, 0.9fr)",
+    width: "minmax(7rem, 0.9fr)",
     isNumeric: true,
     render: (invoice) => (
       <>
         {money(amountsOf(invoice).total)}
-        {invoice.rate !== 1 && <span className="code">de {invoice.currency}</span>}
+        {invoice.rate !== 1 && (
+          <span className="code">
+            {money(invoice.rawTotal / 1e4)} {invoice.currency}
+          </span>
+        )}
       </>
     ),
     compare: (a, b) => amountsOf(a).total - amountsOf(b).total,

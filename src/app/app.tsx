@@ -4,13 +4,14 @@ import { countDirections, months, owners, report } from "../data/summary.ts";
 import type { Filter } from "../data/summary.ts";
 import { vatByMonth } from "../data/vat.ts";
 import { PARTNERS_NAME } from "../data/words.ts";
+import type { Source } from "../reader/collect.ts";
 import { Filters } from "./filters.tsx";
 import { Header } from "./header.tsx";
 import { LedgerTable } from "./ledger.tsx";
 import { InvoiceList } from "./invoice-list.tsx";
-import { PartnerList, ReviewList, RiskList } from "./lists.tsx";
-import { RiskTable } from "./risks.tsx";
-import { Status } from "./status.tsx";
+import { PartnerList, ReviewList } from "./lists.tsx";
+import { RiskPanel } from "./risks.tsx";
+import { Alerts, ReadingProgress } from "./status.tsx";
 import { Tabs } from "./tabs.tsx";
 import type { TabOption } from "./tabs.tsx";
 import { useBlacklist } from "./use-blacklist.ts";
@@ -26,7 +27,6 @@ type Tab = "risks" | "vat" | "partners" | "invoices" | "totals" | "review";
 
 export function App() {
   const { library, progress, error, add, reset } = useLibrary();
-  const isDragging = useDrop(add);
   const list = useBlacklist();
   const { isExporting, hasExportError, save, clearError } = useExport();
   const [chosen, setChosen] = useState<Partial<Filter>>({});
@@ -53,19 +53,31 @@ export function App() {
   /** Another RFC may be mostly a customer or mostly a supplier: let the direction be guessed again. */
   const changeOwner = (next: string) => setChosen({ me: next, month });
 
-  const openSample = async () => {
-    const { sampleZip, SAMPLE_BLACKLIST } = await import("../data/sample.ts");
-    setInvented(SAMPLE_BLACKLIST);
-    add([{ name: "ejemplo.zip", blob: sampleZip(SAMPLE_SIZE) }]);
-  };
-  const restart = () => {
+  const isSample = invented.length > 0;
+  const restart = useCallback(() => {
     reset();
     clearError();
     setChosen({});
     setInvented([]);
     setTab("risks");
     setQuery("");
+  }, [reset, clearError]);
+  const openSample = async () => {
+    const { sampleZip, SAMPLE_BLACKLIST } = await import("../data/sample.ts");
+    setInvented(SAMPLE_BLACKLIST);
+    add([{ name: "ejemplo.zip", blob: sampleZip(SAMPLE_SIZE) }]);
   };
+  /** Real invoices never mix with the made-up ones. */
+  const addFiles = useCallback(
+    (sources: Array<Source>) => {
+      if (isSample && sources.length > 0) {
+        restart();
+      }
+      add(sources);
+    },
+    [isSample, restart, add],
+  );
+  const isDragging = useDrop(addFiles);
   const pickPartner = useCallback((rfc: string) => {
     setQuery(rfc);
     setTab("invoices");
@@ -83,21 +95,22 @@ export function App() {
   const isReading = progress !== null;
   const hasInvoices = invoices.length > 0;
   const hasMetadata = statuses.size > 0;
-  const hasNothingUseful = !hasInvoices && (unread.length > 0 || hasMetadata);
+  const isUseless = !hasInvoices && !isReading && (unread.length > 0 || hasMetadata);
   return (
     <>
       <Header
-        hasActions={hasInvoices || hasNothingUseful}
+        hasActions={hasInvoices || isUseless}
         canExport={hasInvoices && !isReading && !isExporting}
         isExporting={isExporting}
+        isSample={isSample}
         onRestart={restart}
-        onSources={add}
+        onSources={addFiles}
         onExport={() => void save(current, statuses, vat.months)}
       />
-      <Status progress={progress} readError={error} hasExportError={hasExportError} />
+      <Alerts readError={error} hasExportError={hasExportError} />
 
-      {!hasInvoices && !hasNothingUseful && !isReading && <Welcome list={list} onSources={add} onSample={() => void openSample()} />}
-      {hasNothingUseful && !isReading && (
+      {!hasInvoices && !isUseless && <Welcome list={list} progress={progress} onSources={addFiles} onSample={() => void openSample()} />}
+      {isUseless && (
         <main className="container desk">
           <div className="none">
             <h1>{hasMetadata ? "Ahora suelta los XML" : "No hay facturas en esos archivos"}</h1>
@@ -118,39 +131,42 @@ export function App() {
             owners={people}
             months={periods}
             counts={counts}
+            isDirectionLocked={tab === "vat"}
             onChange={(next) => (next.me === undefined ? change(next) : changeOwner(next.me))}
           />
-          {invented.length > 0 && (
-            <p className="demo">Estás viendo un ejemplo: las facturas, los proveedores y sus problemas son inventados.</p>
+          {isSample && <p className="demo">Datos de ejemplo: todo lo que ves es inventado.</p>}
+          <Tabs label="Resultados" options={tabs} selected={tab} view={`${tab} ${month}`} onSelect={setTab}>
+            {tab === "risks" && (
+              <RiskPanel
+                key={direction}
+                risks={current.risks}
+                direction={direction}
+                list={list}
+                status={{ hasMetadata, checked: current.checkedStatus, total: current.invoices.length }}
+              />
+            )}
+            {tab === "vat" && (
+              <VatPanel
+                vat={vat}
+                month={month}
+                counts={counts}
+                hasList={blacklist !== null}
+                hasMetadata={hasMetadata}
+                onPick={(next) => change({ month: next })}
+              />
+            )}
+            {tab === "partners" && <PartnerList items={current.partners} direction={direction} onPick={pickPartner} />}
+            {tab === "invoices" && (
+              <InvoiceList items={current.invoices} statuses={statuses} direction={direction} query={query} onQuery={setQuery} />
+            )}
+            {tab === "totals" && <LedgerTable ledger={current.ledger} cancelled={current.cancelled} />}
+            {tab === "review" && <ReviewList items={current.review} direction={direction} />}
+          </Tabs>
+          {progress && (
+            <div className="reading">
+              <ReadingProgress {...progress} />
+            </div>
           )}
-          <RiskTable
-            risks={current.risks}
-            direction={direction}
-            list={list}
-            status={{ hasMetadata, checked: current.checkedStatus, total: current.invoices.length }}
-          />
-          <section>
-            <h2 className="visually-hidden">Detalle</h2>
-            <Tabs label="Detalle" options={tabs} selected={tab} onSelect={setTab}>
-              {tab === "risks" && <RiskList items={current.risks.items} direction={direction} />}
-              {tab === "vat" && (
-                <VatPanel
-                  vat={vat}
-                  month={month}
-                  counts={counts}
-                  hasList={blacklist !== null}
-                  hasMetadata={hasMetadata}
-                  onPick={(next) => change({ month: next })}
-                />
-              )}
-              {tab === "partners" && <PartnerList items={current.partners} direction={direction} onPick={pickPartner} />}
-              {tab === "invoices" && (
-                <InvoiceList items={current.invoices} statuses={statuses} direction={direction} query={query} onQuery={setQuery} />
-              )}
-              {tab === "totals" && <LedgerTable ledger={current.ledger} cancelled={current.cancelled} />}
-              {tab === "review" && <ReviewList items={current.review} direction={direction} />}
-            </Tabs>
-          </section>
         </main>
       )}
       {isDragging && (

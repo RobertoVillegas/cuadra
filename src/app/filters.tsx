@@ -6,10 +6,12 @@ type Props = {
   owners: Array<Owner>;
   months: Array<string>;
   counts: Record<Direction, number>;
+  /** VAT always takes both directions into account. */
+  isDirectionLocked: boolean;
   onChange: (change: Partial<Filter>) => void;
 };
 
-export function Filters({ filter, owners, months, counts, onChange }: Props) {
+export function Filters({ filter, owners, months, counts, isDirectionLocked, onChange }: Props) {
   return (
     <div className="filters">
       <div className="field">
@@ -22,7 +24,7 @@ export function Filters({ filter, owners, months, counts, onChange }: Props) {
           ))}
         </select>
       </div>
-      <fieldset className="field">
+      <fieldset className="field" disabled={isDirectionLocked}>
         <legend>Facturas</legend>
         <div className="segments">
           {(["received", "issued"] as const).map((direction) => (

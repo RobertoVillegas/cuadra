@@ -76,6 +76,43 @@ test("the sample loads, filters and exports", async ({ page }) => {
   check();
 });
 
+test("a risk leads to its invoices, and back to all of them", async ({ page }) => {
+  await openSample(page);
+  const rows = page.getByRole("table", { name: "Riesgos" }).getByRole("row");
+  await page.getByRole("button", { name: "Pagada en efectivo" }).click();
+  await expect(page.getByRole("heading", { name: /^Pagada en efectivo/ })).toBeInViewport();
+  await expect(rows.filter({ hasText: "Pagada en efectivo por" }).first()).toBeVisible();
+  await expect(rows.filter({ hasText: "lista 69-B" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Ver todos los riesgos" }).click();
+  await expect(
+    rows
+      .filter({ hasText: "lista 69-B" })
+      .or(rows.filter({ hasText: "Se canceló" }))
+      .first(),
+  ).toBeVisible();
+});
+
+test("changing what the tab shows goes back to its start", async ({ page }) => {
+  await openSample(page);
+  await page.getByRole("tab", { name: /Facturas/ }).click();
+  await page.mouse.wheel(0, 9000);
+  await expect(page.getByRole("searchbox")).not.toBeInViewport();
+  await page.getByRole("tab", { name: "IVA del mes" }).click();
+  await expect(page.getByRole("button", { name: "enero de 2025" })).toBeInViewport();
+  await page.getByRole("button", { name: "diciembre de 2025" }).click();
+  await expect(page.getByRole("heading", { name: /de IVA por pagar/ })).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "Ver todos los meses" }).click();
+  await expect(page.getByLabel("Periodo", { exact: true })).toHaveValue("");
+});
+
+test("your invoices never mix with the sample's", async ({ page }) => {
+  await openSample(page);
+  await fileInput(page).setInputFiles([zip("sat.zip", { "a.xml": samplePurchase().xml })]);
+  await expect(page.getByRole("tab", { name: "Facturas 1", exact: true })).toBeVisible();
+  await expect(page.getByText("Datos de ejemplo")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Agregar archivos" })).toBeVisible();
+});
+
 test("checks suppliers against the SAT's real list", async ({ page }) => {
   // Any RFC from the published list, put into a made-up invoice.
   const list = parseBlacklist(await readFile(new URL(`../public${BLACKLIST_PATH}`, import.meta.url), "utf8"));
@@ -144,8 +181,9 @@ test("explains why when there isn't a single invoice", async ({ page }) => {
 test("gives the same figures when the WASM doesn't load", async ({ page }) => {
   const readFigures = async () => {
     await openSample(page);
+    const risks = await page.locator(".risks").innerText();
     await page.getByRole("tab", { name: "Totales" }).click();
-    return [await page.locator(".is-net").innerText(), await page.locator(".risks").innerText()];
+    return [risks, await page.locator(".is-net").innerText()];
   };
   const fast = await readFigures();
   await page.route("**/*.wasm", (route) => route.abort());
@@ -168,9 +206,11 @@ test("the browser blocks sending anything to another site", async ({ page, reque
   expect(headers).toContain("no-transform");
 });
 
-test("nothing overflows on a phone", async ({ page }) => {
+test("a phone shows what matters, and nothing overflows", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await openSample(page);
+  await page.getByRole("tab", { name: /Proveedores/ }).click();
+  await expect(page.locator(".is-risk").first()).toBeVisible();
   for (const name of [/Riesgos/, /IVA/, /Proveedores/, /Facturas/, /Totales/, /Otros problemas/]) {
     await page.getByRole("tab", { name }).click();
     await expect(page.locator("#panel .row, #panel tr").filter({ visible: true }).first()).toBeVisible();
