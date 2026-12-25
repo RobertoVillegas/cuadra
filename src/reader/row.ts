@@ -35,8 +35,13 @@ export type Row = {
   paidVat: number;
   /** Conceptos que son combustible para vehículos. */
   fuelItems: number;
-  /** Lo que liquida cada complemento de pago: "UUID,importe,forma,pesos del pago;" por factura. */
+  /**
+   * Lo que liquida cada complemento de pago, factura por factura:
+   * "UUID,importe,forma,pesos del pago,fecha,IVA,IVA retenido;". Los impuestos van vacíos si no los desglosa.
+   */
   settles: string;
+  /** Las facturas a las que se refiere: "UUID;UUID;". */
+  related: string;
 };
 
 export const STATUS = { ok: 0, notCfdi: 1, oldVersion: 2, brokenXml: 3, badAmount: 4, badZip: 5 } as const;
@@ -59,6 +64,7 @@ const TEXTS = [
   "receiverName",
   "use",
   "settles",
+  "related",
 ] as const satisfies (keyof Row)[];
 const NUMBERS = [
   "status",

@@ -15,9 +15,16 @@ export type Problem =
 /** Una factura liquidada por un complemento de pago. */
 export type Settlement = {
   uuid: string;
-  /** Millonésimas, en la moneda de la factura. */ amount: number;
+  /** Millonésimas, en la moneda de la factura. */
+  amount: number;
   form: string;
-  /** Centavos de peso del pago completo. */ pesos: number;
+  /** Centavos de peso del pago completo. */
+  pesos: number;
+  /** "2025-03-01", o vacío. */
+  date: string;
+  /** IVA de esta parte, en centavos de peso. `null` si el complemento no lo desglosa. */
+  vat: number | null;
+  held: number | null;
 };
 
 /** Una factura con sus importes en centavos de peso. */
@@ -57,6 +64,8 @@ export type Invoice = {
   rawTotal: number;
   fuel: boolean;
   settles: Settlement[];
+  /** UUID de las facturas a las que se refiere. */
+  related: string[];
   problems: Problem[];
 };
 
@@ -90,13 +99,23 @@ const UNREADABLE: Record<number, string> = {
 const GROUPS: Record<string, Group> = { E: "credit", N: "payroll", P: "payment", T: "transfer" };
 
 const NONE: Settlement[] = [];
+const NO_UUIDS: string[] = [];
 const readSettles = (text: string): Settlement[] =>
   text
     .split(";")
     .slice(0, -1)
     .map((part) => {
-      const [uuid = "", amount, form = "", pesos] = part.split(",");
-      return { uuid, amount: Number(amount) || 0, form, pesos: Math.round((Number(pesos) || 0) / 1e4) };
+      const [uuid = "", amount, form = "", pesos, date = "", vat, held] = part.split(",");
+      const cents = (micros: string | undefined) => Math.round((Number(micros) || 0) / 1e4);
+      return {
+        uuid,
+        amount: Number(amount) || 0,
+        form,
+        pesos: cents(pesos),
+        date,
+        vat: vat ? cents(vat) : null,
+        held: held ? cents(held) : null,
+      };
     });
 
 /** `null` si el archivo se leyó bien. */
@@ -169,6 +188,7 @@ export function toInvoice(row: Row, id: number, file: string): Invoice {
     rawTotal: row.total,
     fuel: row.fuelItems > 0,
     settles: row.settles ? readSettles(row.settles) : NONE,
+    related: row.related ? row.related.split(";").slice(0, -1) : NO_UUIDS,
     problems,
   };
 }

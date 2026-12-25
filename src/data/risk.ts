@@ -37,25 +37,62 @@ export type Risks = {
 };
 
 /** LISR 27, fracción III: los pagos de más de $2,000 no se deducen si fueron en efectivo. */
-const CASH_LIMIT = 200_000;
-const CASH = "01";
+export const CASH_LIMIT = 200_000;
+export const CASH = "01";
 /** Diferencia que se perdona entre una factura y sus complementos, en su moneda. */
 const SETTLED_WITHIN = 1e6;
 
-type Settled = { amount: number; /** El pago en efectivo más grande, en centavos de peso. */ cash: number };
+export type Settled = {
+  /** Lo pagado, en millonésimas de la moneda de la factura. */
+  amount: number;
+  /** El pago en efectivo más grande, en centavos de peso. */
+  cash: number;
+  /** Lo que cubren sus notas de crédito, en centavos de peso. */
+  credited: number;
+};
 
-/** Lo que liquidan los complementos de pago, por UUID de factura. Usa todos los meses, no solo el filtrado. */
+/** Lo que cubren los pagos y las notas de crédito, por UUID de factura. Usa todos los meses, no solo el filtrado. */
 export function settlements(invoices: Invoice[]): Map<string, Settled> {
   const all = new Map<string, Settled>();
-  for (const { settles } of invoices) {
-    for (const { uuid, amount, form, pesos } of settles) {
-      let entry = all.get(uuid);
-      if (!entry) all.set(uuid, (entry = { amount: 0, cash: 0 }));
+  const at = (uuid: string): Settled => {
+    let entry = all.get(uuid);
+    if (!entry) all.set(uuid, (entry = { amount: 0, cash: 0, credited: 0 }));
+    return entry;
+  };
+  const notes: Invoice[] = [];
+  const wanted = new Set<string>();
+  for (const v of invoices) {
+    for (const { uuid, amount, form, pesos } of v.settles) {
+      const entry = at(uuid);
       entry.amount += amount;
       if (form === CASH) entry.cash = Math.max(entry.cash, pesos);
     }
+    if (v.group !== "credit" || !v.related.length) continue;
+    notes.push(v);
+    for (const uuid of v.related) wanted.add(uuid);
+  }
+  if (!notes.length) return all;
+  const totals = new Map<string, number>();
+  for (const v of invoices) if (wanted.has(v.uuid)) totals.set(v.uuid, v.total);
+  for (const note of notes) {
+    // Si se refiere a varias facturas, se reparte según el total de cada una.
+    const whole = note.related.reduce((sum, uuid) => sum + (totals.get(uuid) ?? 0), 0);
+    if (whole) for (const uuid of note.related) if (totals.has(uuid)) at(uuid).credited += (note.total * totals.get(uuid)!) / whole;
   }
   return all;
+}
+
+/** Qué fracción de la factura cubren sus pagos y sus notas de crédito. */
+function covered(v: Invoice, settled: Settled | undefined): { paid: number; credited: number } {
+  return { paid: (settled?.amount ?? 0) / v.rawTotal, credited: v.total ? (settled?.credited ?? 0) / v.total : 0 };
+}
+
+/** Qué parte de las notas de crédito de una factura es devolución de algo ya pagado. En una PUE, todo. */
+export function refunded(v: Invoice, settled: Settled | undefined): number {
+  if (v.group !== "ppd" || !v.rawTotal) return 1;
+  const { paid, credited } = covered(v, settled);
+  const excess = paid + credited - 1;
+  return credited && excess * v.rawTotal > SETTLED_WITHIN ? Math.min(1, excess / credited) : 0;
 }
 
 const day = (iso: string) => iso.split("-").toReversed().join("/");
@@ -100,12 +137,13 @@ function check(
   }
 
   if (v.group === "ppd" && v.uuid && v.rawTotal > 0) {
-    const amount = settled?.amount ?? 0;
-    if (v.rawTotal - amount > SETTLED_WITHIN) {
-      const missing = 1 - amount / v.rawTotal;
-      const detail = amount
-        ? `Sus complementos cubren ${Math.floor((amount / v.rawTotal) * 100)} % de la factura`
-        : "No encontré su complemento de pago en estos archivos";
+    const { paid, credited } = covered(v, settled);
+    const missing = 1 - paid - credited;
+    if (missing * v.rawTotal > SETTLED_WITHIN) {
+      const detail =
+        paid || credited
+          ? `Sus ${paid ? "complementos" : "notas de crédito"}${paid && credited ? " y notas de crédito" : ""} cubren ${Math.floor((paid + credited) * 100)} % de la factura`
+          : "No encontré su complemento de pago en estos archivos";
       // Lo que depende del pago es el IVA (LIVA 5, fracción III). La deducción no siempre.
       found.push({ kind: "unsettled", deduction: 0, vat: Math.round(v.vat * missing), detail });
     }

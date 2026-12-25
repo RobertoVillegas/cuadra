@@ -5,6 +5,7 @@ import { toInvoice, type Invoice } from "../src/data/invoice.ts";
 import { Collector } from "../src/data/library.ts";
 import { sampleZip } from "../src/data/sample.ts";
 import { ledger, months, owners, report, type Filter } from "../src/data/summary.ts";
+import { vatByMonth } from "../src/data/vat.ts";
 import { workbook } from "../src/data/workbook.ts";
 import { serial, xlsx } from "../src/data/xlsx.ts";
 import { collect } from "../src/reader/collect.ts";
@@ -129,13 +130,15 @@ describe("el Excel", () => {
     expect(serial("ayer")).toBeNull();
   });
 
-  it("trae las cinco hojas con los mismos totales", async () => {
+  it("trae las seis hojas con los mismos totales", async () => {
     const r = report(await sample, { me: "DEM010101AA1", direction: "received", month: "" }, null);
-    const files = unzipSync(new Uint8Array(await (await xlsx(workbook(r, new Map()))).arrayBuffer()));
+    const files = unzipSync(
+      new Uint8Array(await (await xlsx(workbook(r, new Map(), vatByMonth(await sample, "DEM010101AA1", null)))).arrayBuffer()),
+    );
     const parser = new XMLParser({ ignoreAttributes: false, isArray: (n) => n === "row" || n === "c" || n === "sheet" });
     const sheets = parser.parse(strFromU8(files["xl/workbook.xml"]!)).workbook.sheets.sheet.map((s: { "@_name": string }) => s["@_name"]);
-    expect(sheets).toEqual(["Riesgos", "Resumen", "Proveedores", "Facturas", "Por revisar"]);
-    const rows = parser.parse(strFromU8(files["xl/worksheets/sheet4.xml"]!)).worksheet.sheetData.row;
+    expect(sheets).toEqual(["Riesgos", "IVA por mes", "Resumen", "Proveedores", "Facturas", "Por revisar"]);
+    const rows = parser.parse(strFromU8(files["xl/worksheets/sheet5.xml"]!)).worksheet.sheetData.row;
     expect(rows.length).toBe(r.invoices.length + 1);
   });
 

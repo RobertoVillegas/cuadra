@@ -1,7 +1,8 @@
 import type { Group } from "./invoice.ts";
 import { UNKNOWN_DATE } from "../reader/metadata.ts";
 import type { Line, Report } from "./summary.ts";
-import { GROUP_NAME, GROUP_SHORT, PARTNER_NAME, PARTNERS_NAME, PROBLEM_NAME, RISK_NAME, shortDate } from "./words.ts";
+import { vatDue, vatDueWithoutRisk, type Vat } from "./vat.ts";
+import { GROUP_NAME, GROUP_SHORT, PARTNER_NAME, PARTNERS_NAME, PROBLEM_NAME, RISK_NAME, shortDate, monthName } from "./words.ts";
 import type { Cell, Column, Sheet } from "./xlsx.ts";
 
 const text = (title: string, width = 14): Column => ({ title, width, type: "text" });
@@ -23,7 +24,11 @@ const line = (l: Line): Cell[] => [l.subtotal, l.discount, l.vat, l.ieps, l.othe
 const ROWS: Group[] = ["pue", "ppd", "noMethod", "credit"];
 
 /** El libro de Excel con lo mismo que se ve en pantalla. Importes en pesos. */
-export function workbook({ filter, invoices, ledger, partners, risks, review }: Report, statuses: ReadonlyMap<string, string>): Sheet[] {
+export function workbook(
+  { filter, invoices, ledger, partners, risks, review }: Report,
+  statuses: ReadonlyMap<string, string>,
+  vat: Vat,
+): Sheet[] {
   const satStatus = (uuid: string): string => {
     const cancelled = statuses.get(uuid);
     if (cancelled === undefined) return "Sin dato";
@@ -64,17 +69,37 @@ export function workbook({ filter, invoices, ledger, partners, risks, review }: 
         text("UUID", 40),
         text("Archivo", 44),
       ],
-      rows: risks.items.map(({ kind, detail, deduction, vat, invoice: v }) => [
+      rows: risks.items.map(({ kind, detail, deduction, vat: tax, invoice: v }) => [
         RISK_NAME[kind],
         detail,
         deduction / 100,
-        vat / 100,
+        tax / 100,
         v.date,
         v.folio,
         ...counterpart(v),
         v.total / 100,
         v.uuid,
         v.file,
+      ]),
+    },
+    {
+      name: "IVA por mes",
+      columns: [
+        text("Mes", 20),
+        money("Cobrado"),
+        money("Te retuvieron"),
+        money("Pagado"),
+        money("Retuviste"),
+        money("Retuviste el mes anterior"),
+        money("Si acreditas todo"),
+        money("En riesgo"),
+        money("Sin el riesgo"),
+      ],
+      rows: vat.months.map((m) => [
+        monthName(m.month),
+        ...[m.charged, m.heldFromMe, m.paid, m.heldByMe, m.heldBefore, vatDue(m), m.atRisk, vatDueWithoutRisk(m)].map(
+          (cents) => cents / 100,
+        ),
       ]),
     },
     { name: "Resumen", columns: [text("Concepto", 34), count("CFDI"), ...LINE], rows: summary, bold: (row) => row[0] === NET },

@@ -30,6 +30,10 @@ test("el ejemplo carga, se filtra y se exporta", async ({ page }) => {
   await expect(page.getByText(/Lista 69-B del SAT con corte al \d+ de/)).toBeVisible();
   await expect(page.getByRole("table", { name: "Riesgos" })).toContainText("LIMPIEZA RECHINANDO");
 
+  await page.getByRole("tab", { name: "IVA del mes" }).click();
+  await page.getByRole("button", { name: "marzo de 2025" }).click();
+  await expect(page.getByLabel("Periodo", { exact: true })).toHaveValue("2025-03");
+  await expect(page.locator(".statement .is-result")).toContainText("Sin lo que está en riesgo");
   await page.getByRole("tab", { name: "Totales" }).click();
   await expect(page.locator(".is-net")).toContainText("Cuadra");
   await page.getByRole("tab", { name: /Proveedores/ }).click();
@@ -39,13 +43,13 @@ test("el ejemplo carga, se filtra y se exporta", async ({ page }) => {
 
   await page.getByRole("radio", { name: /Emitidas/ }).check();
   await expect(page.getByRole("tab", { name: /Clientes/ })).toBeVisible();
-  await page.getByLabel("Periodo").selectOption("2025-03");
+  await page.getByLabel("Periodo", { exact: true }).selectOption("2025-03");
 
   const saving = page.waitForEvent("download");
   await page.getByRole("button", { name: "Exportar a Excel" }).click();
   const saved = await saving;
   expect(saved.suggestedFilename()).toBe("cuadra-emitidas-2025-03.xlsx");
-  expect(Object.keys(unzipSync(await readFile(await saved.path())))).toContain("xl/worksheets/sheet5.xml");
+  expect(Object.keys(unzipSync(await readFile(await saved.path())))).toContain("xl/worksheets/sheet6.xml");
   check();
 });
 
@@ -153,9 +157,9 @@ test("en un teléfono nada se sale de la pantalla", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/");
   await page.getByRole("button", { name: "Ver un ejemplo" }).click();
-  for (const name of [/Riesgos/, /Proveedores/, /Facturas/, /Otros problemas/]) {
+  for (const name of [/Riesgos/, /IVA/, /Proveedores/, /Facturas/, /Otros problemas/]) {
     await page.getByRole("tab", { name }).click();
-    await expect(page.locator(".rows-body .row").first()).toBeVisible();
+    await expect(page.locator("#panel .row, #panel tr").filter({ visible: true }).first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
     // Cada fila mide lo que ocupa: si no, se enciman.
     const spills = await page

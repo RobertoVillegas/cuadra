@@ -25,6 +25,7 @@ const BAD_ZIP: u64 = 5
 /// dentro de los complementos y de la addenda, y ahí significan otra cosa.
 @derive(Copy, Eq)
 enum Section {
+    Related
     Head
     Items
     Taxes
@@ -69,13 +70,26 @@ pub struct Doc {
     pago_totales: bool = false
     /// Conceptos que son combustible para vehículos.
     n_combustible: u64 = 0
-    /// Lo que liquida cada complemento de pago: "UUID,importe,forma,pesos del pago;" por documento.
-    /// El importe va en la moneda de la factura, y los dos números en millonésimas.
+    /// Lo que liquida cada complemento de pago, un documento tras otro:
+    /// "UUID,importe,forma,pesos del pago,fecha,IVA,IVA retenido;". El importe va en la moneda de la
+    /// factura y los impuestos en pesos, todo en millonésimas. Sin desglose, los impuestos van vacíos.
     liquida: str = ""
+    /// Las facturas a las que se refiere este CFDI: "UUID;UUID;".
+    relacionados: str = ""
     // El `Pago` que se está leyendo.
     pago_forma: str = ""
+    pago_fecha: str = ""
     pago_monto: i64 = 0
     pago_pesos: i64 = 0
+    pago_cambio: i64 = 1_000_000
+    // Y su `DoctoRelacionado`, que se escribe hasta que cierra porque sus impuestos vienen adentro.
+    docto_abierto: bool = false
+    docto_uuid: str = ""
+    docto_importe: i64 = 0
+    docto_equivale: f64 = 1.0
+    docto_iva: i64 = 0
+    docto_retenido: i64 = 0
+    docto_desglosa: bool = false
     bad: bool = false
 }
 
@@ -206,19 +220,44 @@ fn extra(mut d: Doc, tag: [u8], name: [u8], v: [u8]) {
     }
 }
 
+fn whole(x: f64) -> i64 {
+    if x.abs() < 1_000_000_000_000_000_000.0 { x.round().to_i64() } else { 0 }
+}
+
+/// `EquivalenciaDR` trae hasta 10 decimales: aquí no alcanzan las millonésimas.
+fn ratio(b: [u8]) -> Option<f64> {
+    let .Some(n) = micros(b) else { return .None }
+    let rough = n.to_f64() / 1_000_000.0
+    .Some(std.num.parse_f64(std.text.from_utf8_slice(b) ?? "") ?? rough)
+}
+
 /// Un `Pago`: el complemento 1.0 no trae `Totales`, así que se suma pago por pago en pesos.
 fn payment(mut d: Doc, amount: i64, rate: i64) {
     let r: i64 = if rate == 0 { 1_000_000 } else { rate }
     let pesos = amount.to_f64() * r.to_f64() / 1_000_000.0
     d.pago_monto = amount
-    d.pago_pesos = if pesos.abs() < 1_000_000_000_000_000_000.0 { pesos.round().to_i64() } else { 0 }
+    d.pago_cambio = r
+    d.pago_pesos = whole(pesos)
     if !d.pago_totales { d.pagado = d.pagado.saturating_add(d.pago_pesos) }
 }
 
-/// Una factura liquidada por el `Pago` actual. Sin `ImpPagado`, el pago completo es de ella.
-fn settle(mut d: Doc, uuid: str, amount: Option<i64>) {
-    let n = amount.unwrap_or(d.pago_monto)
-    d.liquida.push("$uuid,$n,${d.pago_forma},${d.pago_pesos};")
+/// De la moneda de la factura a pesos: `equivale` son unidades de esa moneda por una de la del pago.
+fn Doc.docto_pesos(d: Doc, n: i64) -> i64 {
+    let eq: f64 = if d.docto_equivale > 0.0 { d.docto_equivale } else { 1.0 }
+    whole(n.to_f64() / eq * d.pago_cambio.to_f64() / 1_000_000.0)
+}
+
+/// Termina un `DoctoRelacionado`: una factura liquidada por el `Pago` actual.
+fn Doc.settle(mut d: Doc) {
+    d.docto_abierto = false
+    d.liquida.push("${d.docto_uuid},${d.docto_importe},${d.pago_forma},${d.pago_pesos},${d.pago_fecha},")
+    if d.docto_desglosa {
+        let iva = d.docto_pesos(d.docto_iva)
+        let retenido = d.docto_pesos(d.docto_retenido)
+        d.liquida.push("$iva,$retenido;")
+    } else {
+        d.liquida.push(",;")
+    }
 }
 
 pub fn read(src: [u8]) -> Doc fails { xml.Error } {
@@ -243,6 +282,7 @@ pub fn read(src: [u8]) -> Doc fails { xml.Error } {
                     }
                     depth -= 1
                     if depth == 1 { section = .Other }
+                    if depth == 4 && d.docto_abierto { d.settle() }
                 } else if token.kind is .StartTag | .EmptyTag {
                     let buf = s.buffer()
                     let tag = token.local(buf)
@@ -258,6 +298,7 @@ pub fn read(src: [u8]) -> Doc fails { xml.Error } {
                             else if tag == b"Conceptos" { Section.Items }
                             else if tag == b"Impuestos" { Section.Taxes }
                             else if tag == b"Complemento" { Section.Extra }
+                            else if tag == b"CfdiRelacionados" { Section.Related }
                             else { Section.Other }
                     }
                     let is_item = section == Section.Items && depth == 3 && tag == b"Concepto"
@@ -266,13 +307,21 @@ pub fn read(src: [u8]) -> Doc fails { xml.Error } {
                     let is_payment = section == Section.Extra && depth == 4 && tag == b"Pago"
                     if depth <= 4 { in_payment = is_payment }
                     let is_settled = in_payment && depth == 5 && tag == b"DoctoRelacionado"
-                    if is_payment { d.pago_forma = "" }
-                    if depth == 1 || is_item || is_tax || section == Section.Head && depth == 2 || section == Section.Extra && depth <= 4 || is_settled {
+                    if is_payment {
+                        d.pago_forma = ""
+                        d.pago_fecha = ""
+                    }
+                    // Los impuestos del documento: `TrasladoDR` y `RetencionDR`.
+                    let is_share = d.docto_abierto && depth > 5 && (tag == b"TrasladoDR" || tag == b"RetencionDR")
+                    let is_related = section == Section.Related && depth == 3 && tag == b"CfdiRelacionado"
+                    if depth == 1 || is_item || is_tax || section == Section.Head && depth == 2 || section == Section.Extra && depth <= 4 || is_settled || is_share || is_related {
                         let kind: [u8] = buf[0..0]
                         let sum: i64 = 0
                         let rate: i64 = 0
                         let uuid = ""
                         let share: Option<i64> = .None
+                        let equals: f64 = 1.0
+                        let untaxed = false
                         let attrs = token.attrs(buf)
                         while attrs.next(buf) is .Some(a) {
                             let name = buf[a.local_start..a.name_end]
@@ -287,18 +336,44 @@ pub fn read(src: [u8]) -> Doc fails { xml.Error } {
                                 if name == b"Monto" { sum = d.amount(v) }
                                 else if name == b"TipoCambioP" { rate = d.amount(v) }
                                 else if name == b"FormaDePagoP" { d.pago_forma = text(v, 8) }
+                                else if name == b"FechaPago" { d.pago_fecha = text(v, 10) }
                             } else if is_settled {
                                 if name == b"IdDocumento" { uuid = upper(text(v, 64)) }
                                 else if name == b"ImpPagado" { share = .Some(d.amount(v)) }
+                                else if name == b"EquivalenciaDR" {
+                                    if ratio(v) is .Some(x) { equals = x } else { d.bad = true }
+                                }
+                                else if name == b"ObjetoImpDR" { untaxed = v == b"01" }
+                            } else if is_share {
+                                if name == b"ImpuestoDR" { kind = v }
+                                else if name == b"ImporteDR" { sum = d.amount(v) }
+                            } else if is_related {
+                                if name == b"UUID" { d.relacionados.push("${upper(text(v, 64))};") }
                             } else { extra(mut d, tag, name, v) }
                         }
                         if is_tax { tax(mut d, tag, kind, sum) }
                         else if is_payment { payment(mut d, sum, rate) }
-                        else if is_settled { settle(mut d, uuid, share) }
+                        else if is_settled {
+                            d.docto_abierto = true
+                            d.docto_uuid = move uuid
+                            // Sin `ImpPagado`, el pago completo es de esta factura.
+                            d.docto_importe = share.unwrap_or(d.pago_monto)
+                            d.docto_equivale = equals
+                            d.docto_iva = 0
+                            d.docto_retenido = 0
+                            d.docto_desglosa = untaxed
+                        } else if is_share {
+                            d.docto_desglosa = true
+                            if kind == b"002" {
+                                if tag == b"TrasladoDR" { d.docto_iva = d.docto_iva.saturating_add(sum) }
+                                else { d.docto_retenido = d.docto_retenido.saturating_add(sum) }
+                            }
+                        }
                     }
                     if token.kind is .EmptyTag {
                         depth -= 1
                         if depth == 1 { section = .Other }
+                        if depth == 4 && d.docto_abierto { d.settle() }
                     } else {
                         open.push((token.name_start, token.name_end))
                     }
@@ -336,7 +411,8 @@ fn Doc.write(d: Doc, mut strings: std.bytes.Bytes, mut nums: [f64], row: u64) {
     field(mut strings, d.receptor, false)
     field(mut strings, d.receptor_nombre, false)
     field(mut strings, d.uso, false)
-    field(mut strings, d.liquida, true)
+    field(mut strings, d.liquida, false)
+    field(mut strings, d.relacionados, true)
     let at = row * NUMS
     nums[at] = d.status.to_f64()
     nums[at + 1] = d.subtotal.to_f64()

@@ -23,6 +23,18 @@ Una factura puede estar bien hecha y aun así no servirte para deducir:
 
 En las facturas que tú emites, avisa qué complementos de pago faltan.
 
+## IVA del mes
+
+Con tus facturas emitidas y recibidas estima el IVA de cada mes, y te da **dos cifras**: la que sale si acreditas todo, y la que queda sin lo que está en riesgo.
+
+![IVA de un mes, paso por paso, con y sin las facturas en riesgo](docs/iva.png)
+
+- **Cuenta cuando se paga** (LIVA 1-B): una PUE, en el mes en que se emite; una PPD, en la fecha de pago de su complemento.
+- **Retenciones:** resta lo que te retuvieron, y lo que tú retuviste lo acredita hasta el mes siguiente (LIVA 5, fracción IV, y 5-D).
+- **Notas de crédito:** sobre una PPD sin pagar no restan IVA, porque ese IVA todavía no se había pagado.
+
+Es una estimación para revisar, no para presentar tal cual.
+
 ## Cómo se usa
 
 1. **Consigue tus facturas.** Entra a [Consulta y recuperación de comprobantes](<https://wwwmat.sat.gob.mx/consultas/42968/consulta-y-recuperacion-de-comprobantes-(nuevo)>) del SAT y descarga los XML del periodo. También sirve el ZIP que ya tengas guardado.
@@ -37,6 +49,7 @@ En las facturas que tú emites, avisa qué complementos de pago faltan.
 | Carpetas y XML sueltos                                | **Proveedores o clientes:** totales por RFC, primero los de más riesgo            |
 | CFDI 3.3 y 4.0, en cualquier moneda                   | **Facturas:** una fila por CFDI, con buscador                                     |
 | Metadatos del SAT, en ZIP o TXT                       | **Totales:** IVA, IEPS, retenciones y notas de crédito                            |
+|                                                       | **IVA por mes:** con y sin lo que está en riesgo                                  |
 |                                                       | **Otros problemas:** lo repetido, lo dañado y lo que no suma                      |
 |                                                       | **Excel** con todo lo anterior                                                    |
 
@@ -59,7 +72,8 @@ Se filtra por RFC, mes, recibidas o emitidas. No lee PDF ni CFDI 3.2 o anteriore
 - **No consulta al SAT.** Sin metadatos no sabe qué se canceló, y con ellos solo sabe lo que decían el día que los descargaste.
 - **Solo sabe lo que dice el XML.** Si pagaste en efectivo y la factura dice transferencia, no se entera.
 - **No conoce las excepciones,** como los pagos en zonas rurales sin servicios financieros.
-- **Un complemento que no soltaste cuenta como faltante.** Tampoco descuenta notas de crédito de una PPD.
+- **Un complemento que no soltaste cuenta como faltante.** Tampoco entra en el IVA del mes.
+- **El IVA no incluye** saldos a favor de otros meses, importaciones ni gastos que solo se acreditan en parte. Supone que cada PUE se pagó el mes en que se emitió.
 - **No aparecer en la lista 69-B no garantiza nada.** Su corte va semanas atrás del Diario Oficial.
 
 No es asesoría fiscal ni sustituye a tu contador.
@@ -80,12 +94,12 @@ ZIP, XML o TXT ──► worker ──► motor en Blood (WASM) ──► riesgo
                                    └──► lector en TypeScript
 ```
 
-El motor abre el ZIP y lee los XML. Está escrito en [Blood](https://blood-lang.org) 0.0.21, pesa 86 KB comprimido y no puede leer disco ni red. Blood es pre-alpha y sus autores piden no usarlo en producción, así que si falla entra un lector en TypeScript. Las pruebas exigen que los dos den lo mismo, también con XML dañados al azar.
+El motor abre el ZIP y lee los XML. Está escrito en [Blood](https://blood-lang.org) 0.0.21, pesa 106 KB comprimido y no puede leer disco ni red. Blood es pre-alpha y sus autores piden no usarlo en producción, así que si falla entra un lector en TypeScript. Las pruebas exigen que los dos den lo mismo, también con XML dañados al azar.
 
 | 20,000 facturas, `bun run bench`                | Tiempo    |
 | ----------------------------------------------- | --------- |
 | **Motor en Blood:** abrir, leer y clasificar    | **0.5 s** |
-| Respaldo en TypeScript: lo mismo                | 2.8 s     |
+| Respaldo en TypeScript: lo mismo                | 2.7 s     |
 | `fflate` + `fast-xml-parser`: solo abrir y leer | 2.5 s     |
 
 ### Desarrollo
@@ -102,8 +116,12 @@ bun run lista    # baja la lista 69-B vigente
 | ---------------- | -------------------------------------------------------- |
 | `engine/`        | El motor en Blood y su WASM compilado                    |
 | `src/reader/`    | ZIP, metadatos, puente con el motor y lector de respaldo |
-| `src/data/`      | Riesgos, totales, Excel y facturas de ejemplo            |
+| `src/data/`      | Riesgos, IVA, totales, Excel y facturas de ejemplo       |
 | `src/app/`       | La pantalla                                              |
 | `scripts/sat.ts` | Lee y valida la lista del SAT                            |
 
 Cada cambio en `main` se publica solo, después de pasar `bun run check`. Si publicas `dist/` en otro lado, el servidor debe mandar los encabezados de `dist/_headers`: son los que bloquean las conexiones a otros sitios.
+
+## Licencia
+
+[MIT](LICENSE). La lista 69-B son datos públicos del SAT.

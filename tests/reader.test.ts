@@ -33,6 +33,15 @@ const CASES: Record<string, string> = {
   "pago repartido entre facturas": invoice(
     `<c:Complemento><p:Pagos xmlns:p="p"><p:Pago Monto="100" FormaDePagoP=" 01 "><p:DoctoRelacionado IdDocumento=" ab-1 " ImpPagado="60"/><p:DoctoRelacionado IdDocumento="ab-2"><p:ImpuestosDR><p:DoctoRelacionado IdDocumento="no"/></p:ImpuestosDR></p:DoctoRelacionado></p:Pago><p:Pago Monto="3.5" TipoCambioP="17.1234"><p:DoctoRelacionado/></p:Pago><p:Otro><p:DoctoRelacionado IdDocumento="no"/></p:Otro></p:Pagos></c:Complemento>`,
   ),
+  "IVA de un pago, con equivalencia de 10 decimales": invoice(
+    `<c:Complemento><p:Pagos xmlns:p="p"><p:Pago FechaPago="2025-03-01T12:00:00" Monto="2000.55" TipoCambioP="1.0" FormaDePagoP="03"><p:DoctoRelacionado IdDocumento="u-1" ImpPagado="116.03" EquivalenciaDR="0.0583871123" ObjetoImpDR="02"><p:ImpuestosDR><p:RetencionesDR><p:RetencionDR ImpuestoDR="002" ImporteDR="5.333333"/><p:RetencionDR ImpuestoDR="001" ImporteDR="9"/></p:RetencionesDR><p:TrasladosDR><p:TrasladoDR ImpuestoDR="002" ImporteDR="11.604"/><p:TrasladoDR ImpuestoDR="002" TipoFactorDR="Exento"/></p:TrasladosDR></p:ImpuestosDR></p:DoctoRelacionado><p:DoctoRelacionado IdDocumento="u-2" ObjetoImpDR="01"/><p:DoctoRelacionado IdDocumento="u-3" ObjetoImpDR="02" EquivalenciaDR="1."/></p:Pago><p:Pago/></p:Pagos><x:TrasladoDR ImpuestoDR="002" ImporteDR="1"/></c:Complemento>`,
+  ),
+  "equivalencia inválida": invoice(
+    `<c:Complemento><p:Pagos xmlns:p="p"><p:Pago Monto="1"><p:DoctoRelacionado IdDocumento="a" EquivalenciaDR="1e3"/></p:Pago></p:Pagos></c:Complemento>`,
+  ),
+  "CFDI relacionados": invoice(
+    `<c:CfdiRelacionados TipoRelacion="01"><c:CfdiRelacionado UUID=" aa-1 "/><c:CfdiRelacionado UUID="aa-2"/></c:CfdiRelacionados><c:CfdiRelacionados><c:CfdiRelacionado UUID="aa-3"/></c:CfdiRelacionados><c:Addenda><c:CfdiRelacionado UUID="no"/></c:Addenda>`,
+  ),
   "importe de pago inválido": invoice(
     `<c:Complemento><p:Pagos xmlns:p="p"><p:Pago Monto="1"><p:DoctoRelacionado IdDocumento="a" ImpPagado="uno"/></p:Pago></p:Pagos></c:Complemento>`,
   ),

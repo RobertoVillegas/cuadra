@@ -45,7 +45,18 @@ export function sampleFiles(count: number, year = 2025, seed = 7): SampleFile[] 
 
   const files: SampleFile[] = [];
   /** Facturas PPD que esperan su complemento. */
-  const open: { id: string; from: Party; to: Party; total: number; vat: number; month: number; money: string; rate: string }[] = [];
+  const open: {
+    id: string;
+    from: Party;
+    to: Party;
+    total: number;
+    vat: number;
+    held: number;
+    month: number;
+    money: string;
+    rate: string;
+  }[] = [];
+  const latest = new Map<string, string>();
   const push = (id: string, xml: string) => files.push({ name: `${id}.xml`, xml });
 
   for (let i = 0; i < count; i++) {
@@ -75,16 +86,18 @@ export function sampleFiles(count: number, year = 2025, seed = 7): SampleFile[] 
       const pesos = (cents: number) => fixed(Math.round(cents * Number(due.rate)));
       push(
         id,
-        `${root} SubTotal="0" Moneda="XXX" Total="0" TipoDeComprobante="P">${parties}<cfdi:Conceptos><cfdi:Concepto ClaveProdServ="84111506" Cantidad="1" ClaveUnidad="ACT" Descripcion="Pago" ValorUnitario="0" Importe="0" ObjetoImp="01"/></cfdi:Conceptos><cfdi:Complemento><pago20:Pagos xmlns:pago20="http://www.sat.gob.mx/Pagos20" Version="2.0"><pago20:Totales TotalTrasladosImpuestoIVA16="${pesos(due.vat * share)}" MontoTotalPagos="${pesos(paid)}"/><pago20:Pago FechaPago="${date}" FormaDePagoP="${random() < 0.05 ? "01" : "03"}" MonedaP="${due.money}" TipoCambioP="${due.rate}" Monto="${fixed(paid)}"><pago20:DoctoRelacionado IdDocumento="${due.id.toLowerCase()}" MonedaDR="${due.money}" EquivalenciaDR="1" NumParcialidad="1" ImpSaldoAnt="${fixed(due.total)}" ImpPagado="${fixed(paid)}" ImpSaldoInsoluto="${fixed(due.total - paid)}" ObjetoImpDR="02"/></pago20:Pago></pago20:Pagos>${stamp}</cfdi:Complemento></cfdi:Comprobante>`,
+        `${root} SubTotal="0" Moneda="XXX" Total="0" TipoDeComprobante="P">${parties}<cfdi:Conceptos><cfdi:Concepto ClaveProdServ="84111506" Cantidad="1" ClaveUnidad="ACT" Descripcion="Pago" ValorUnitario="0" Importe="0" ObjetoImp="01"/></cfdi:Conceptos><cfdi:Complemento><pago20:Pagos xmlns:pago20="http://www.sat.gob.mx/Pagos20" Version="2.0"><pago20:Totales TotalTrasladosImpuestoIVA16="${pesos(due.vat * share)}" MontoTotalPagos="${pesos(paid)}"/><pago20:Pago FechaPago="${date}" FormaDePagoP="${random() < 0.05 ? "01" : "03"}" MonedaP="${due.money}" TipoCambioP="${due.rate}" Monto="${fixed(paid)}"><pago20:DoctoRelacionado IdDocumento="${due.id.toLowerCase()}" MonedaDR="${due.money}" EquivalenciaDR="1" NumParcialidad="1" ImpSaldoAnt="${fixed(due.total)}" ImpPagado="${fixed(paid)}" ImpSaldoInsoluto="${fixed(due.total - paid)}" ObjetoImpDR="02"><pago20:ImpuestosDR>${due.held ? `<pago20:RetencionesDR><pago20:RetencionDR ImpuestoDR="002" ImporteDR="${fixed(Math.round(due.held * share))}"/></pago20:RetencionesDR>` : ""}<pago20:TrasladosDR><pago20:TrasladoDR ImpuestoDR="002" TipoFactorDR="Tasa" TasaOCuotaDR="0.160000" ImporteDR="${fixed(Math.round(due.vat * share))}"/></pago20:TrasladosDR></pago20:ImpuestosDR></pago20:DoctoRelacionado></pago20:Pago></pago20:Pagos>${stamp}</cfdi:Complemento></cfdi:Comprobante>`,
       );
       continue;
     }
 
+    // Vende más de lo que compra, y en dólares gasta poco.
+    const scale = kind === "usd" ? 1 / 15 : outgoing ? 3.5 : 1;
     let subtotal = 0;
     let discount = 0;
     let items = "";
-    for (let k = int(1, 5); k > 0; k--) {
-      const amount = int(5_000, 900_000);
+    for (let k = type === "E" ? 1 : int(1, 5); k > 0; k--) {
+      const amount = Math.round((type === "E" ? int(5_000, 60_000) : int(5_000, 900_000)) * scale);
       const less = random() < 0.1 ? Math.round(amount * 0.1) : 0;
       subtotal += amount;
       discount += less;
@@ -107,11 +120,18 @@ export function sampleFiles(count: number, year = 2025, seed = 7): SampleFile[] 
     const rate = kind === "usd" ? (17 + random() * 2).toFixed(4) : "1";
     const currency = kind === "usd" ? `Moneda="USD" TipoCambio="${rate}"` : `Moneda="MXN"`;
     const deferred = type === "I" && kind !== "fuel" && random() < 0.27;
+    // Cada nota de crédito se refiere a la última factura entre las mismas partes.
+    const pair = `${from.rfc} ${to.rfc}`;
+    const relation =
+      type === "E" && latest.has(pair)
+        ? `<cfdi:CfdiRelacionados TipoRelacion="01"><cfdi:CfdiRelacionado UUID="${latest.get(pair)}"/></cfdi:CfdiRelacionados>`
+        : "";
+    if (type === "I") latest.set(pair, id);
     const cash = random() < (kind === "fuel" ? 0.2 : 0.03);
-    if (deferred) open.push({ id, from, to, total, vat, month, money: kind === "usd" ? "USD" : "MXN", rate });
+    if (deferred) open.push({ id, from, to, total, vat, held: heldVat, month, money: kind === "usd" ? "USD" : "MXN", rate });
     push(
       id,
-      `${root} SubTotal="${fixed(subtotal)}"${discount ? ` Descuento="${fixed(discount)}"` : ""} ${currency} Total="${fixed(total)}" TipoDeComprobante="${type}" MetodoPago="${deferred ? "PPD" : "PUE"}" FormaPago="${deferred ? "99" : cash ? "01" : "03"}">${parties}<cfdi:Conceptos>${items}</cfdi:Conceptos>${taxes}<cfdi:Complemento>${local}${stamp}</cfdi:Complemento></cfdi:Comprobante>`,
+      `${root} SubTotal="${fixed(subtotal)}"${discount ? ` Descuento="${fixed(discount)}"` : ""} ${currency} Total="${fixed(total)}" TipoDeComprobante="${type}" MetodoPago="${deferred ? "PPD" : "PUE"}" FormaPago="${deferred ? "99" : cash ? "01" : "03"}">${relation}${parties}<cfdi:Conceptos>${items}</cfdi:Conceptos>${taxes}<cfdi:Complemento>${local}${stamp}</cfdi:Complemento></cfdi:Comprobante>`,
     );
   }
   return files;
@@ -123,7 +143,7 @@ export function sampleMetadata(files: SampleFile[]): string {
     const get = (pattern: RegExp) => pattern.exec(xml)?.[1] ?? "";
     const cancelled = i % 83 === 20;
     return [
-      get(/ UUID="([^"]+)"/).toLowerCase(),
+      get(/TimbreFiscalDigital [^>]*UUID="([^"]+)"/).toLowerCase(),
       ...[
         /Emisor Rfc="([^"]+)"/,
         /Emisor Rfc="[^"]+" Nombre="([^"]+)"/,

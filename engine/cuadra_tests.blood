@@ -61,8 +61,16 @@ test "que factura liquida cada pago, y como se pago" {
     let d = of("""
 <c:Comprobante Version="4.0"><c:Conceptos><c:Concepto ClaveProdServ="15101514" Importe="1"/><c:Concepto ClaveProdServ="15101500"/></c:Conceptos><c:Complemento><p:Pagos><p:Totales MontoTotalPagos="330"/><p:Pago Monto="100" FormaDePagoP="01"><p:DoctoRelacionado IdDocumento="ab-1" ImpPagado="60"/><p:DoctoRelacionado ImpPagado="40.5" IdDocumento="ab-2"><p:ImpuestosDR/></p:DoctoRelacionado></p:Pago><p:Pago Monto="10" TipoCambioP="20"><p:DoctoRelacionado IdDocumento="ab-3"/></p:Pago></p:Pagos><x:Otro><x:Nodo><x:DoctoRelacionado IdDocumento="no"/></x:Nodo></x:Otro></c:Complemento></c:Comprobante>
 """)
-    assert d.liquida == "AB-1,60000000,01,100000000;AB-2,40500000,01,100000000;AB-3,10000000,,200000000;"
+    assert d.liquida == "AB-1,60000000,01,100000000,,,;AB-2,40500000,01,100000000,,,;AB-3,10000000,,200000000,,,;"
     assert d.n_combustible == 1 && d.pagado == 330_000_000
+}
+
+test "el IVA de cada pago, en pesos y con su fecha" {
+    let d = of("""
+<c:Comprobante Version="4.0"><c:CfdiRelacionados TipoRelacion="01"><c:CfdiRelacionado UUID="aa-1"/><c:CfdiRelacionado UUID="aa-2"/></c:CfdiRelacionados><c:Complemento><p:Pagos><p:Pago FechaPago="2025-03-01T12:00:00" Monto="2000" TipoCambioP="1" FormaDePagoP="03"><p:DoctoRelacionado IdDocumento="u-1" ImpPagado="116" EquivalenciaDR="0.0580000000" ObjetoImpDR="02"><p:ImpuestosDR><p:RetencionesDR><p:RetencionDR ImpuestoDR="002" ImporteDR="5.80"/><p:RetencionDR ImpuestoDR="001" ImporteDR="9"/></p:RetencionesDR><p:TrasladosDR><p:TrasladoDR ImpuestoDR="002" ImporteDR="11.60"/><p:TrasladoDR ImpuestoDR="003" ImporteDR="7"/></p:TrasladosDR></p:ImpuestosDR></p:DoctoRelacionado><p:DoctoRelacionado IdDocumento="u-2" ImpPagado="1" ObjetoImpDR="01"/></p:Pago></p:Pagos></c:Complemento></c:Comprobante>
+""")
+    assert d.liquida == "U-1,116000000,03,2000000000,2025-03-01,200000000,100000000;U-2,1000000,03,2000000000,2025-03-01,0,0;"
+    assert d.relacionados == "AA-1;AA-2;"
 }
 
 test "lo que no se puede leer se dice" {

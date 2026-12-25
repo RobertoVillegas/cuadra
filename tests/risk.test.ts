@@ -76,6 +76,11 @@ describe("PPD sin complemento", () => {
   it("compara en la moneda de la factura y perdona un peso", () => {
     expect(kinds([ppd({ currency: "USD", rate: 17 * M }), payment(`X,${1159.5 * M},03,0;`)])).toEqual([]);
   });
+  it("una nota de crédito también cubre lo que debes", () => {
+    const note = sale(580, { type: "E", related: "X;" });
+    expect(risks([ppd(), note]).items[0]).toMatchObject({ vat: 8000, detail: "Sus notas de crédito cubren 50 % de la factura" });
+    expect(kinds([ppd(), note, payment(`X,${580 * M},03,0;`)])).toEqual([]);
+  });
   it("busca el complemento en todos los meses, no solo en el filtrado", () => {
     const library = new Collector();
     const files = sampleFiles(900).map((f) => loose(f.xml));

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { Standing } from "../data/blacklist.ts";
+import { vatByMonth } from "../data/vat.ts";
 import { countDirections, months, owners, report, type Direction, type Filter } from "../data/summary.ts";
 import { DIRECTION_NAME, integer, longDate, monthName, PARTNERS_NAME, plural } from "../data/words.ts";
 import type { Source } from "../reader/collect.ts";
@@ -7,6 +8,7 @@ import { download, fromDrop, fromList } from "./files.ts";
 import { LedgerTable } from "./ledger.tsx";
 import { InvoiceList, PartnerList, ReviewList, RiskList } from "./lists.tsx";
 import { RiskTable } from "./risks.tsx";
+import { VatPanel } from "./vat.tsx";
 import { useBlacklist, type BlacklistState } from "./use-blacklist.ts";
 import { useLibrary } from "./use-library.ts";
 
@@ -107,8 +109,8 @@ function Welcome({ list, onSources, onSample }: { list: BlacklistState; onSource
   );
 }
 
-type Tab = "risks" | "partners" | "invoices" | "totals" | "review";
-const TABS: Tab[] = ["risks", "partners", "invoices", "totals", "review"];
+type Tab = "risks" | "vat" | "partners" | "invoices" | "totals" | "review";
+const TABS: Tab[] = ["risks", "vat", "partners", "invoices", "totals", "review"];
 
 export function App() {
   const { library, progress, error, add, reset } = useLibrary();
@@ -133,6 +135,8 @@ export function App() {
   );
   const current = useMemo(() => report(library, { me, direction, month }, blacklist), [library, me, direction, month, blacklist]);
 
+  const vat = useMemo(() => vatByMonth(library, me, blacklist), [library, me, blacklist]);
+
   const sample = async () => {
     const { sampleZip, SAMPLE_BLACKLIST } = await import("../data/sample.ts");
     setInvented(SAMPLE_BLACKLIST);
@@ -152,7 +156,7 @@ export function App() {
     try {
       const [{ workbook }, { xlsx }] = await Promise.all([import("../data/workbook.ts"), import("../data/xlsx.ts")]);
       const name = ["cuadra", DIRECTION_NAME[direction].toLowerCase(), month].filter(Boolean).join("-");
-      download(await xlsx(workbook(current, library.statuses)), `${name}.xlsx`);
+      download(await xlsx(workbook(current, library.statuses, vat)), `${name}.xlsx`);
     } catch (reason) {
       console.error(reason);
       setExportError(true);
@@ -167,6 +171,7 @@ export function App() {
 
   const names: Record<Tab, [string, number?]> = {
     risks: ["Riesgos", current.risks.items.length],
+    vat: ["IVA del mes"],
     partners: [PARTNERS_NAME[direction], current.partners.length],
     invoices: ["Facturas", current.invoices.length],
     totals: ["Totales"],
@@ -316,6 +321,16 @@ export function App() {
               {tab === "risks" && <RiskList items={current.risks.items} direction={direction} />}
               {tab === "totals" && <LedgerTable ledger={current.ledger} cancelled={current.cancelled} />}
               {tab === "review" && <ReviewList items={current.review} direction={direction} />}
+              {tab === "vat" && (
+                <VatPanel
+                  vat={vat}
+                  month={month}
+                  issued={counts.issued}
+                  received={counts.received}
+                  unchecked={{ list: !blacklist, status: library.statuses.size === 0 }}
+                  onPick={(m) => setChosen({ me, direction, month: m })}
+                />
+              )}
               {tab === "partners" && <PartnerList items={current.partners} direction={direction} onPick={pickPartner} />}
               {tab === "invoices" && (
                 <InvoiceList statuses={library.statuses} items={current.invoices} direction={direction} query={query} onQuery={setQuery} />

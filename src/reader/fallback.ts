@@ -45,9 +45,11 @@ const HEAD_AMOUNTS: Record<string, "subtotal" | "discount" | "total" | "rate"> =
 };
 /** Turbosina, diésel, combustible marítimo y gasolinas. */
 const FUEL = new Set(["15101504", "15101505", "15101509", "15101514", "15101515"]);
-const SECTIONS = new Set(["Emisor", "Receptor", "Conceptos", "Impuestos", "Complemento"]);
+const SECTIONS = new Set(["CfdiRelacionados", "Emisor", "Receptor", "Conceptos", "Impuestos", "Complemento"]);
 
 class Stop extends Error {}
+
+const whole = (x: number): number => (Math.abs(x) < 1e18 ? Math.round(x) : 0);
 
 export function readXml(bytes: Uint8Array): Row {
   const row = emptyRow();
@@ -61,12 +63,19 @@ export function readXml(bytes: Uint8Array): Row {
   let section = "";
   let bad = false;
   let hasTotals = false;
-  let payment: { form: string; amount: number; pesos: number } | null = null;
+  let payment: { form: string; date: string; amount: number; pesos: number; rate: number } | null = null;
+  let settled: { uuid: string; amount: number; equals: number; vat: number; held: number; itemized: boolean } | null = null;
   const amount = (text: string | undefined): number => {
     if (text === undefined) return 0;
     const n = micros(text);
     if (n === null) bad = true;
     return n ?? 0;
+  };
+  /** `EquivalenciaDR` trae hasta 10 decimales: aquí no alcanzan las millonésimas. */
+  const ratio = (text: string): number => {
+    if (micros(text) !== null) return Number(text);
+    bad = true;
+    return 1;
   };
   const local = (name: string) => name.slice(name.indexOf(":") + 1);
   const parser = new SaxesParser();
@@ -75,6 +84,14 @@ export function readXml(bytes: Uint8Array): Row {
   });
   parser.on("closetag", () => {
     depth--;
+    // Una factura liquidada se escribe hasta que cierra: sus impuestos vienen adentro.
+    if (depth !== 4 || !settled || !payment) return;
+    const { uuid, amount: share, equals, vat, held, itemized } = settled;
+    const { rate } = payment;
+    const pesos = (n: number) => whole(((n / (equals > 0 ? equals : 1)) * rate) / 1e6);
+    const taxes = itemized ? `${pesos(vat)},${pesos(held)}` : ",";
+    row.settles += `${uuid},${share},${payment.form},${payment.pesos},${payment.date},${taxes};`;
+    settled = null;
   });
   parser.on("opentag", (node) => {
     const tag = local(node.name);
@@ -109,7 +126,13 @@ export function readXml(bytes: Uint8Array): Row {
       if (depth === 4 && tag === "Pago") {
         const paid = amount(at.Monto);
         const rate = amount(at.TipoCambioP) || 1e6;
-        payment = { form: at.FormaDePagoP?.trim() ?? "", amount: paid, pesos: Math.round((paid * rate) / 1e6) };
+        payment = {
+          form: at.FormaDePagoP?.trim() ?? "",
+          date: at.FechaPago?.trim().slice(0, 10) ?? "",
+          amount: paid,
+          pesos: whole((paid * rate) / 1e6),
+          rate,
+        };
         if (!hasTotals) row.paid += payment.pesos;
       } else if (tag === "TimbreFiscalDigital") row.uuid = at.UUID?.trim().toUpperCase() ?? row.uuid;
       else if (tag === "ImpuestosLocales") {
@@ -125,9 +148,22 @@ export function readXml(bytes: Uint8Array): Row {
         row.paidVat += amount(at.TotalTrasladosImpuestoIVA16) + amount(at.TotalTrasladosImpuestoIVA8);
       }
     }
+    if (section === "CfdiRelacionados" && depth === 3 && tag === "CfdiRelacionado" && at.UUID !== undefined) {
+      row.related += `${at.UUID.trim().toUpperCase()};`;
+    }
     if (payment && depth === 5 && tag === "DoctoRelacionado") {
-      const share = at.ImpPagado === undefined ? payment.amount : amount(at.ImpPagado);
-      row.settles += `${at.IdDocumento?.trim().toUpperCase() ?? ""},${share},${payment.form},${payment.pesos};`;
+      settled = {
+        uuid: at.IdDocumento?.trim().toUpperCase() ?? "",
+        amount: at.ImpPagado === undefined ? payment.amount : amount(at.ImpPagado),
+        equals: at.EquivalenciaDR === undefined ? 1 : ratio(at.EquivalenciaDR),
+        vat: 0,
+        held: 0,
+        itemized: at.ObjetoImpDR === "01",
+      };
+    } else if (settled && depth > 5 && (tag === "TrasladoDR" || tag === "RetencionDR")) {
+      const n = amount(at.ImporteDR);
+      settled.itemized = true;
+      if (at.ImpuestoDR === "002") settled[tag === "TrasladoDR" ? "vat" : "held"] += n;
     }
   });
   try {
