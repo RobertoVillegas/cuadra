@@ -11,7 +11,6 @@ export default defineConfig({
     "typescript/no-unsafe-type-assertion": "off",
     "unicorn/consistent-function-scoping": "off",
     "no-promise-executor-return": "off",
-    "typescript/no-unnecessary-type-assertion": "off",
     "quality/no-chained-type-assertions": "off",
     "typescript/no-misused-promises": "off",
     "@nkzw/no-instanceof": "off",

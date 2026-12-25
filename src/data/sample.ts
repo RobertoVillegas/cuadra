@@ -174,5 +174,5 @@ export function sampleZip(count: number): Blob {
   const zipped = zipSync(Object.fromEntries([...files, { name: "metadatos.txt", xml: metadata }].map((f) => [f.name, strToU8(f.xml)])), {
     level: 1,
   });
-  return new Blob([zipped as Uint8Array<ArrayBuffer>], { type: "application/zip" });
+  return new Blob([zipped], { type: "application/zip" });
 }

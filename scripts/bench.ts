@@ -13,7 +13,7 @@ import type { Stored } from "../src/reader/stored.ts";
 const count = Number(process.argv[2] ?? 20_000);
 const files = sampleFiles(count);
 const zip = zipSync(Object.fromEntries(files.map((f) => [f.name, strToU8(f.xml)])), { level: 6 });
-const blob = new Blob([zip as Uint8Array<ArrayBuffer>]);
+const blob = new Blob([zip]);
 const plain = files.reduce((sum, f) => sum + f.xml.length, 0);
 console.log(`${count} CFDI, ZIP de ${(zip.length / 1e6).toFixed(1)} MB, ${(plain / 1e6).toFixed(1)} MB sin comprimir`);
 

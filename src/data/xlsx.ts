@@ -82,7 +82,7 @@ export async function xlsx(sheets: Array<Sheet>): Promise<Blob> {
     if (error) {
       failures.push(error);
     } else {
-      chunks.push(data as Uint8Array<ArrayBuffer>);
+      chunks.push(data);
     }
   });
   const file = async (name: string, parts: Iterable<string>) => {
