@@ -4,7 +4,7 @@
 
 ### [Abrir Cuadra](https://cuadra.robertovillegas.com)
 
-![Dinero en riesgo: proveedores en la lista negra, pagos en efectivo y complementos que faltan](docs/captura.png)
+![Dinero en riesgo: facturas canceladas, proveedores en la lista negra, pagos en efectivo y complementos que faltan](docs/captura.png)
 
 Los datos de la captura son inventados. Son los del botón **Ver un ejemplo**.
 
@@ -12,95 +12,83 @@ Los datos de la captura son inventados. Son los del botón **Ver un ejemplo**.
 
 Una factura puede estar bien hecha y aun así no servirte para deducir:
 
-|                  | Qué busca                                           | Por qué importa                                                          |
-| ---------------- | --------------------------------------------------- | ------------------------------------------------------------------------ |
-| **En riesgo**    | Factura cancelada, si sueltas los metadatos del SAT | Ya no es válida                                                          |
-|                  | Proveedor **definitivo** en la lista 69-B           | Sus facturas "no producen ni produjeron efecto fiscal alguno" (CFF 69-B) |
-|                  | Más de $2,000 pagados en efectivo                   | No se deduce (LISR 27, fracción III)                                     |
-|                  | Combustible pagado en efectivo, de cualquier monto  | No se deduce (LISR 27, fracción III)                                     |
-| **Por resolver** | PPD sin complemento de pago, o pagada a medias      | El IVA se acredita hasta que se paga (LIVA 5, fracción III)              |
-|                  | Proveedor **presunto** en la lista 69-B             | Todavía puede aclararlo                                                  |
+|                  | Qué busca                                          | Por qué importa                                                          |
+| ---------------- | -------------------------------------------------- | ------------------------------------------------------------------------ |
+| **En riesgo**    | Factura cancelada                                  | Ya no es válida                                                          |
+|                  | Proveedor **definitivo** en la lista 69-B          | Sus facturas "no producen ni produjeron efecto fiscal alguno" (CFF 69-B) |
+|                  | Más de $2,000 pagados en efectivo                  | No se deduce (LISR 27, fracción III)                                     |
+|                  | Combustible pagado en efectivo, de cualquier monto | No se deduce (LISR 27, fracción III)                                     |
+| **Por resolver** | PPD sin complemento de pago, o pagada a medias     | El IVA se acredita hasta que se paga (LIVA 5, fracción III)              |
+|                  | Proveedor **presunto** en la lista 69-B            | Todavía puede aclararlo                                                  |
 
-En las facturas que emites, avisa de los complementos de pago que faltan.
+En las facturas que tú emites, avisa qué complementos de pago faltan.
 
-También separa lo repetido, los archivos dañados y las sumas que no coinciden. Esto último casi nunca pasa: antes de timbrar una factura ya se valida que cuadre.
+## Cómo se usa
+
+1. **Consigue tus facturas.** Entra a [Consulta y recuperación de comprobantes](<https://sat.gob.mx/consultas/42968/consulta-y-recuperacion-de-comprobantes-(nuevo)>) del SAT y descarga los XML del periodo. También sirve el ZIP que ya tengas guardado.
+2. **Consigue los metadatos** (opcional, pero es lo único que dice qué se canceló). En el mismo portal, busca tus CFDI, elige **Descargar Metadata** y recoge el ZIP en **Recuperar Descargas de CFDI**. Entre más recientes, mejor.
+3. **Suelta todo junto** en [Cuadra](https://cuadra.robertovillegas.com). Si tienes facturas PPD, incluye los meses siguientes: el complemento de pago suele llegar después.
+
+## Qué entra y qué sale
+
+| Entra                                                 | Sale                                                                              |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------- |
+| ZIP del SAT, uno o varios, incluso uno dentro de otro | **Riesgos:** cada factura con problema, el motivo, la deducción y el IVA en juego |
+| Carpetas y XML sueltos                                | **Proveedores o clientes:** totales por RFC, primero los de más riesgo            |
+| CFDI 3.3 y 4.0, en cualquier moneda                   | **Facturas:** una fila por CFDI, con buscador                                     |
+| Metadatos del SAT, en ZIP o TXT                       | **Totales:** IVA, IEPS, retenciones y notas de crédito                            |
+|                                                       | **Otros problemas:** lo repetido, lo dañado y lo que no suma                      |
+|                                                       | **Excel** con todo lo anterior                                                    |
+
+Se filtra por RFC, mes, recibidas o emitidas. No lee PDF ni CFDI 3.2 o anteriores.
 
 ## Por qué usarla
 
-- **Privada:** no hay cuenta ni servidor que reciba tus facturas. El navegador tiene bloqueado conectarse a cualquier otro sitio, y al cerrar la pestaña no queda nada guardado.
-- **Con la lista vigente:** se revisa todos los días si el SAT publicó una nueva. La fecha de corte siempre está a la vista.
-- **Un año completo de una vez:** no hay límite de archivos ni de meses, y entra directo al ZIP.
-- **En pesos:** no solo marca la factura, también suma cuánta deducción y cuánto IVA están en juego.
-- **Rápida:** 20,000 facturas en medio segundo.
+|                              | Cuadra                                         | A mano                                      |
+| ---------------------------- | ---------------------------------------------- | ------------------------------------------- |
+| Proveedores en la lista 69-B | Todos a la vez, con la lista vigente           | Buscar cada RFC en el archivo del SAT       |
+| Complementos de pago         | Los liga con su factura y calcula lo que falta | Abrir cada complemento y buscar el UUID     |
+| Canceladas                   | Todas a la vez, con los metadatos              | Verificar cada factura en el portal del SAT |
+| Cuánto dinero es             | Suma la deducción y el IVA sin contar doble    | Hoja de cálculo                             |
 
-## Qué entra
-
-| Entrada                | Detalle                                                     |
-| ---------------------- | ----------------------------------------------------------- |
-| ZIP del SAT            | Uno o varios, también un ZIP dentro de otro                 |
-| Carpetas y XML sueltos | Se pueden arrastrar juntos                                  |
-| CFDI 3.3 y 4.0         | Ingreso, egreso, pago, nómina y traslado                    |
-| Otras monedas          | Se convierten a pesos con el tipo de cambio de la factura   |
-| Metadatos del SAT      | Opcional, en ZIP o TXT. Es lo único que dice qué se canceló |
-
-Incluye los meses siguientes a tus facturas PPD: el complemento de pago suele llegar después. No lee PDF ni CFDI 3.2 o anteriores.
-
-## Qué sale
-
-| Salida                     | Qué trae                                                                          |
-| -------------------------- | --------------------------------------------------------------------------------- |
-| **Riesgos**                | Cada factura con problema, el motivo, la deducción y el IVA en juego              |
-| **Proveedores o clientes** | Totales por RFC, primero los de más riesgo                                        |
-| **Facturas**               | Una fila por CFDI, con buscador                                                   |
-| **Totales**                | Subtotal, IVA, IEPS, retenciones y total, separado en PUE, PPD y notas de crédito |
-| **Otros problemas**        | Lo repetido, lo dañado y lo que no suma                                           |
-
-Todo se filtra por RFC, mes, recibidas o emitidas, y se exporta a Excel.
-
-## La lista 69-B
-
-Es la relación de contribuyentes que, según el SAT, facturan operaciones simuladas. [`lista-69b.yml`](.github/workflows/lista-69b.yml) la busca todos los días en la [página de datos abiertos del SAT](https://www.sat.gob.mx/minisitio/DatosAbiertos/contribuyentes_publicados.html):
-
-1. Si no cambió, no hace nada.
-2. Si cambió, la guarda en `public/listas/69b.txt` y Cloudflare publica el sitio con ella.
-3. Si el SAT cambió el formato, la lista viene incompleta o es más vieja, falla y se queda la anterior.
-
-Solo se publica el RFC, su situación y la fecha. El corte del SAT va semanas atrás de lo que publica el Diario Oficial, así que **no aparecer en la lista no garantiza nada**. Si pasan más de 75 días sin una lista nueva, Cuadra lo avisa.
+- **Privada:** no hay cuenta ni servidor que reciba tus facturas. El navegador tiene bloqueado conectarse a otros sitios, y al cerrar la pestaña no queda nada guardado.
+- **Rápida:** 30,000 facturas con sus metadatos, en un ZIP de 98 MB, tardaron 1.3 segundos en una MacBook Pro M1 Pro.
 
 ## Lo que no hace
 
-- No consulta al SAT. Sin los metadatos no sabe qué se canceló, y con ellos solo sabe lo que decían el día que los descargaste.
-- No conoce las excepciones, como los pagos en zonas rurales sin servicios financieros.
-- Solo sabe lo que dice el XML. Si pagaste en efectivo y la factura dice transferencia, no se entera.
-- Un complemento que no soltaste cuenta como faltante. Tampoco descuenta notas de crédito de una PPD.
-- No es asesoría fiscal ni sustituye a tu contador.
+- **No consulta al SAT.** Sin metadatos no sabe qué se canceló, y con ellos solo sabe lo que decían el día que los descargaste.
+- **Solo sabe lo que dice el XML.** Si pagaste en efectivo y la factura dice transferencia, no se entera.
+- **No conoce las excepciones,** como los pagos en zonas rurales sin servicios financieros.
+- **Un complemento que no soltaste cuenta como faltante.** Tampoco descuenta notas de crédito de una PPD.
+- **No aparecer en la lista 69-B no garantiza nada.** Su corte va semanas atrás del Diario Oficial.
 
-## Velocidad
+No es asesoría fiscal ni sustituye a tu contador.
 
-20,000 facturas en un ZIP de 64 MB, con Node 24 en una MacBook Pro M1 Pro. Mediana de 5 corridas de `bun run bench`:
+## La lista 69-B se actualiza sola
 
-| Lector                       | Qué hace                 | Tiempo    |
-| ---------------------------- | ------------------------ | --------- |
-| **Motor en Blood**           | Abrir, leer y clasificar | **0.5 s** |
-| Respaldo en TypeScript       | Abrir, leer y clasificar | 2.8 s     |
-| `fflate` + `fast-xml-parser` | Solo abrir y leer        | 2.5 s     |
+[![Lista 69-B del SAT](https://github.com/RobertoVillegas/cuadra/actions/workflows/lista-69b.yml/badge.svg)](https://github.com/RobertoVillegas/cuadra/actions/workflows/lista-69b.yml)
 
-## Cómo funciona
+Es la relación de contribuyentes que, según el SAT, facturan operaciones simuladas. Todos los días se busca una versión nueva en los [datos abiertos del SAT](https://www.sat.gob.mx/minisitio/DatosAbiertos/contribuyentes_publicados.html). Si cambió, se guarda en `public/listas/69b.txt` y el sitio se publica con ella.
+
+Si el archivo viene incompleto, es más viejo o cambió de formato, se queda la lista anterior. La fecha de corte siempre está a la vista, y a los 75 días sin una lista nueva Cuadra lo avisa.
+
+## Cómo está hecha
 
 ```
-ZIP o XML ──► worker ──► motor en Blood (WASM) ──► riesgos y totales ──► pantalla y Excel
-                              │ si falla
-                              └──► lector en TypeScript
+ZIP, XML o TXT ──► worker ──► motor en Blood (WASM) ──► riesgos y totales ──► pantalla y Excel
+                                   │ si falla
+                                   └──► lector en TypeScript
 ```
 
-El motor descomprime, verifica el CRC y lee los XML. Está escrito en [Blood](https://blood-lang.org) 0.0.21 y pesa 86 KB comprimido. No importa ninguna función, así que no puede leer disco ni red.
+El motor abre el ZIP y lee los XML. Está escrito en [Blood](https://blood-lang.org) 0.0.21, pesa 86 KB comprimido y no puede leer disco ni red. Blood es pre-alpha y sus autores piden no usarlo en producción, así que si falla entra un lector en TypeScript. Las pruebas exigen que los dos den lo mismo, también con XML dañados al azar.
 
-Blood es pre-alpha y sus autores piden no usarlo en producción. Por eso queda aislado y con dos redes de seguridad:
+| 20,000 facturas, `bun run bench`                | Tiempo    |
+| ----------------------------------------------- | --------- |
+| **Motor en Blood:** abrir, leer y clasificar    | **0.5 s** |
+| Respaldo en TypeScript: lo mismo                | 2.8 s     |
+| `fflate` + `fast-xml-parser`: solo abrir y leer | 2.5 s     |
 
-- Si el WASM no carga o truena, el lector en TypeScript procesa ese lote.
-- Las pruebas exigen que los dos lectores den lo mismo en 1,500 facturas, en casos difíciles y en XML dañados al azar.
-
-## Desarrollo
+### Desarrollo
 
 ```sh
 mise install && bun install
@@ -110,13 +98,12 @@ bun run motor    # prueba y compila el motor en Docker
 bun run lista    # baja la lista 69-B vigente
 ```
 
-Cada cambio en `main` se publica solo con Workers Builds, después de pasar `bun run check`.
+| Ruta             | Qué es                                                   |
+| ---------------- | -------------------------------------------------------- |
+| `engine/`        | El motor en Blood y su WASM compilado                    |
+| `src/reader/`    | ZIP, metadatos, puente con el motor y lector de respaldo |
+| `src/data/`      | Riesgos, totales, Excel y facturas de ejemplo            |
+| `src/app/`       | La pantalla                                              |
+| `scripts/sat.ts` | Lee y valida la lista del SAT                            |
 
-`bun run build` deja un sitio estático en `dist/`. Si lo publicas en otro lado, el servidor debe mandar los encabezados de `dist/_headers`: son los que bloquean las conexiones a otros sitios.
-
-| Ruta          | Qué es                                                |
-| ------------- | ----------------------------------------------------- |
-| `engine/`     | El motor en Blood y su WASM compilado                 |
-| `src/reader/` | ZIP, worker, puente con el motor y lector de respaldo |
-| `src/data/`   | Cuentas, revisiones, Excel y facturas de ejemplo      |
-| `src/app/`    | La pantalla                                           |
+Cada cambio en `main` se publica solo, después de pasar `bun run check`. Si publicas `dist/` en otro lado, el servidor debe mandar los encabezados de `dist/_headers`: son los que bloquean las conexiones a otros sitios.
