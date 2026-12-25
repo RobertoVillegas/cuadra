@@ -23,6 +23,16 @@ Una factura puede estar bien hecha y aun así no servirte para deducir:
 
 En las facturas que tú emites, avisa qué complementos de pago faltan.
 
+### Cuánto tiempo te queda
+
+Cuando un proveedor pasa a definitivo en la lista 69-B, tienes **30 días hábiles** para demostrar que la compra fue real o corregir tus declaraciones. Si todavía estás a tiempo, Cuadra te dice con qué proveedores, cuánto dinero es y las dos fechas límite:
+
+- **Para demostrar,** no cuentan los días festivos, las vacaciones ni los días inhábiles que publica el SAT (CFF 12 y regla 2.1.6 de la RMF).
+- **Para corregir,** las vacaciones sí cuentan, porque la ley las trata como hábiles cuando se trata de declaraciones. Es la lectura más cauta.
+- **Si solo aparece en el portal del SAT,** el plazo empieza cuando se publique en el Diario Oficial.
+
+Las fechas son un cálculo: confírmalas con tu contador.
+
 ## IVA del mes
 
 Con tus facturas emitidas y recibidas estima el IVA de cada mes, y te da **dos cifras**: la que sale si acreditas todo, y la que queda sin lo que está en riesgo.
@@ -43,15 +53,15 @@ Es una estimación para revisar, no para presentar tal cual.
 
 ## Qué entra y qué sale
 
-| Entra                                                 | Sale                                                                   |
-| ----------------------------------------------------- | ---------------------------------------------------------------------- |
-| ZIP del SAT, uno o varios, incluso uno dentro de otro | **Riesgos:** cuánto está en juego por motivo, y qué facturas son       |
-| Carpetas y XML sueltos                                | **Proveedores o clientes:** totales por RFC, primero los de más riesgo |
-| CFDI 3.3 y 4.0, en cualquier moneda                   | **Facturas:** una fila por CFDI, con buscador                          |
-| Metadatos del SAT, en ZIP o TXT                       | **Totales:** IVA, IEPS, retenciones y notas de crédito                 |
-|                                                       | **IVA por mes:** con y sin lo que está en riesgo                       |
-|                                                       | **Otros problemas:** lo repetido, lo dañado y lo que no suma           |
-|                                                       | **Excel** con todo lo anterior                                         |
+| Entra                                                 | Sale                                                                             |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------- |
+| ZIP del SAT, uno o varios, incluso uno dentro de otro | **Riesgos:** cuánto está en juego, qué facturas son y qué plazos siguen abiertos |
+| Carpetas y XML sueltos                                | **Proveedores o clientes:** totales por RFC, primero los de más riesgo           |
+| CFDI 3.3 y 4.0, en cualquier moneda                   | **Facturas:** una fila por CFDI, con buscador                                    |
+| Metadatos del SAT, en ZIP o TXT                       | **Totales:** IVA, IEPS, retenciones y notas de crédito                           |
+|                                                       | **IVA por mes:** con y sin lo que está en riesgo                                 |
+|                                                       | **Otros problemas:** lo repetido, lo dañado y lo que no suma                     |
+|                                                       | **Excel** con todo lo anterior                                                   |
 
 Se filtra por RFC, mes, recibidas o emitidas. No lee PDF ni CFDI 3.2 o anteriores.
 

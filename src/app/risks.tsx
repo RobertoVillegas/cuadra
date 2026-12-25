@@ -1,10 +1,12 @@
 import { useRef, useState } from "react";
 import { isStale } from "../data/blacklist.ts";
+import type { SupplierDeadline } from "../data/deadline.ts";
 import { money, wholePesos } from "../data/invoice.ts";
 import { RISK_KINDS, RISK_LEVEL } from "../data/risk.ts";
 import type { RiskKind, Risks, Sum } from "../data/risk.ts";
 import type { Direction } from "../data/summary.ts";
 import { count, longDate, RISK_NAME, RISK_REASON } from "../data/words.ts";
+import { Deadlines } from "./deadlines.tsx";
 import { RiskList } from "./lists.tsx";
 import type { BlacklistState } from "./use-blacklist.ts";
 
@@ -172,8 +174,14 @@ function RiskTable({ risks, direction, list, status, onPick }: Props & { onPick:
   );
 }
 
-/** How much money is at stake, why, and in which invoices. */
-export function RiskPanel(props: Props) {
+type PanelProps = Props & {
+  deadlines: Array<SupplierDeadline>;
+  today: string;
+  onPickDeadline: (rfc: string) => void;
+};
+
+/** How much money is at stake, what can still be done, why, and in which invoices. */
+export function RiskPanel({ deadlines, today, onPickDeadline, ...props }: PanelProps) {
   const { risks, direction } = props;
   const [kind, setKind] = useState<RiskKind | null>(null);
   const listTitle = useRef<HTMLHeadingElement>(null);
@@ -188,6 +196,7 @@ export function RiskPanel(props: Props) {
       <h2 className="verdict-line">
         <Verdict lost={risks.lost} pending={risks.byKind.unsettled} direction={direction} />
       </h2>
+      {deadlines.length > 0 && <Deadlines items={deadlines} today={today} onPick={onPickDeadline} />}
       <div className="split">
         <RiskTable {...props} onPick={pick} />
         <Notes {...props} />

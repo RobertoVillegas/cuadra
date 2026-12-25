@@ -15,7 +15,13 @@ const purchase = (total: number, fields: Partial<Row> = {}) => makeInvoice({ ...
 const deferred = (fields: Partial<Row> = {}) => purchase(1160, { method: "PPD", form: "99", uuid: "X", ...fields });
 const payment = (settles: string) => makeInvoice({ type: "P", method: "", currency: "XXX", settles });
 
-const standing = (fields: Partial<Standing> = {}): Standing => ({ status: "final", date: "2025-08-14", cleared: false, ...fields });
+const standing = (fields: Partial<Standing> = {}): Standing => ({
+  status: "final",
+  date: "2025-08-14",
+  isInDof: true,
+  cleared: false,
+  ...fields,
+});
 const listed = (fields: Partial<Standing> = {}): Blacklist => ({
   cutoff: "2026-11-30",
   people: new Map([["PROV", standing(fields)]]),
