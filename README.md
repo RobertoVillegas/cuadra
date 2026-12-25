@@ -12,13 +12,14 @@ Los datos de la captura son inventados. Son los del botón **Ver un ejemplo**.
 
 Una factura puede estar bien hecha y aun así no servirte para deducir:
 
-|                  | Qué busca                                          | Por qué importa                                                          |
-| ---------------- | -------------------------------------------------- | ------------------------------------------------------------------------ |
-| **En riesgo**    | Proveedor **definitivo** en la lista 69-B          | Sus facturas "no producen ni produjeron efecto fiscal alguno" (CFF 69-B) |
-|                  | Más de $2,000 pagados en efectivo                  | No se deduce (LISR 27, fracción III)                                     |
-|                  | Combustible pagado en efectivo, de cualquier monto | No se deduce (LISR 27, fracción III)                                     |
-| **Por resolver** | PPD sin complemento de pago, o pagada a medias     | El IVA se acredita hasta que se paga (LIVA 5, fracción III)              |
-|                  | Proveedor **presunto** en la lista 69-B            | Todavía puede aclararlo                                                  |
+|                  | Qué busca                                           | Por qué importa                                                          |
+| ---------------- | --------------------------------------------------- | ------------------------------------------------------------------------ |
+| **En riesgo**    | Factura cancelada, si sueltas los metadatos del SAT | Ya no es válida                                                          |
+|                  | Proveedor **definitivo** en la lista 69-B           | Sus facturas "no producen ni produjeron efecto fiscal alguno" (CFF 69-B) |
+|                  | Más de $2,000 pagados en efectivo                   | No se deduce (LISR 27, fracción III)                                     |
+|                  | Combustible pagado en efectivo, de cualquier monto  | No se deduce (LISR 27, fracción III)                                     |
+| **Por resolver** | PPD sin complemento de pago, o pagada a medias      | El IVA se acredita hasta que se paga (LIVA 5, fracción III)              |
+|                  | Proveedor **presunto** en la lista 69-B             | Todavía puede aclararlo                                                  |
 
 En las facturas que emites, avisa de los complementos de pago que faltan.
 
@@ -28,19 +29,21 @@ También separa lo repetido, los archivos dañados y las sumas que no coinciden.
 
 - **Privada:** no hay cuenta ni servidor que reciba tus facturas. El navegador tiene bloqueado conectarse a cualquier otro sitio, y al cerrar la pestaña no queda nada guardado.
 - **Con la lista vigente:** se revisa todos los días si el SAT publicó una nueva. La fecha de corte siempre está a la vista.
+- **Un año completo de una vez:** no hay límite de archivos ni de meses, y entra directo al ZIP.
 - **En pesos:** no solo marca la factura, también suma cuánta deducción y cuánto IVA están en juego.
 - **Rápida:** 20,000 facturas en medio segundo.
 
 ## Qué entra
 
-| Entrada                | Detalle                                                   |
-| ---------------------- | --------------------------------------------------------- |
-| ZIP del SAT            | Uno o varios, también un ZIP dentro de otro               |
-| Carpetas y XML sueltos | Se pueden arrastrar juntos                                |
-| CFDI 3.3 y 4.0         | Ingreso, egreso, pago, nómina y traslado                  |
-| Otras monedas          | Se convierten a pesos con el tipo de cambio de la factura |
+| Entrada                | Detalle                                                     |
+| ---------------------- | ----------------------------------------------------------- |
+| ZIP del SAT            | Uno o varios, también un ZIP dentro de otro                 |
+| Carpetas y XML sueltos | Se pueden arrastrar juntos                                  |
+| CFDI 3.3 y 4.0         | Ingreso, egreso, pago, nómina y traslado                    |
+| Otras monedas          | Se convierten a pesos con el tipo de cambio de la factura   |
+| Metadatos del SAT      | Opcional, en ZIP o TXT. Es lo único que dice qué se canceló |
 
-Incluye los meses siguientes a tus facturas PPD: el complemento de pago suele llegar después. No lee PDF, metadatos en TXT ni CFDI 3.2 o anteriores.
+Incluye los meses siguientes a tus facturas PPD: el complemento de pago suele llegar después. No lee PDF ni CFDI 3.2 o anteriores.
 
 ## Qué sale
 
@@ -66,7 +69,7 @@ Solo se publica el RFC, su situación y la fecha. El corte del SAT va semanas at
 
 ## Lo que no hace
 
-- No consulta al SAT: el XML no dice si una factura se canceló después.
+- No consulta al SAT. Sin los metadatos no sabe qué se canceló, y con ellos solo sabe lo que decían el día que los descargaste.
 - No conoce las excepciones, como los pagos en zonas rurales sin servicios financieros.
 - Solo sabe lo que dice el XML. Si pagaste en efectivo y la factura dice transferencia, no se entera.
 - Un complemento que no soltaste cuenta como faltante. Tampoco descuenta notas de crédito de una PPD.

@@ -4,6 +4,7 @@ import { sampleFiles } from "../src/data/sample.ts";
 import { collect, type Batch, type Skipped, type Source } from "../src/reader/collect.ts";
 import { Engine } from "../src/reader/engine.ts";
 import { crc32, micros, readWithoutEngine } from "../src/reader/fallback.ts";
+import { readMetadata, type SatStatus } from "../src/reader/metadata.ts";
 import { STATUS, unpack, type Row } from "../src/reader/row.ts";
 import type { Stored } from "../src/reader/stored.ts";
 import { engine, loose, wasm } from "./engine.ts";
@@ -131,13 +132,15 @@ describe("los ZIP", () => {
   const run = async (sources: Source[]) => {
     const batches: Batch[] = [];
     const skipped: Skipped[] = [];
+    const statuses: SatStatus[] = [];
     let last = { done: 0, total: 0 };
     await collect(sources, (files) => engine.read(files), {
       batch: (b) => batches.push(b),
+      statuses: (s) => statuses.push(...s),
       skipped: (s) => skipped.push(s),
       progress: (p) => (last = p),
     });
-    return { names: batches.flatMap((b) => b.names), rows: batches.flatMap((b) => unpack(b.packed)), skipped, last };
+    return { names: batches.flatMap((b) => b.names), rows: batches.flatMap((b) => unpack(b.packed)), statuses, skipped, last };
   };
   const blob = (bytes: Uint8Array) => new Blob([bytes as Uint8Array<ArrayBuffer>]);
   const xml = strToU8(CASES["pagos 2.0"]!);
@@ -152,7 +155,7 @@ describe("los ZIP", () => {
     ]);
     expect(names).toEqual(["uno.xml", "b/dos.XML", "suelta.xml"]);
     expect(rows.every((row) => row.paid === 116e6)).toBe(true);
-    expect(skipped).toEqual([{ name: "foto.png", reason: "No es XML ni ZIP" }]);
+    expect(skipped).toEqual([{ name: "foto.png", reason: "No es XML, ZIP ni metadatos del SAT" }]);
     expect(last.done).toBe(last.total);
   });
 
@@ -167,7 +170,7 @@ describe("los ZIP", () => {
       { name: "candado.zip", blob: blob(locked) },
     ]);
     expect(names).toEqual([]);
-    expect(skipped.map((s) => s.reason)).toEqual(["El ZIP está incompleto", "El ZIP no trae archivos XML", "Tiene contraseña"]);
+    expect(skipped.map((s) => s.reason)).toEqual(["El ZIP está incompleto", "El ZIP no trae facturas ni metadatos", "Tiene contraseña"]);
     expect(last).toEqual({ done: 3, total: 3 });
   });
 
@@ -176,5 +179,34 @@ describe("los ZIP", () => {
     const { names, last } = await run([{ name: "grande.zip", blob: blob(zipSync(files, { level: 1 })) }]);
     expect(new Set(names).size).toBe(2345);
     expect(last).toEqual({ done: 2345, total: 2345 });
+  });
+});
+
+describe("los metadatos del SAT", () => {
+  const HEAD =
+    "Uuid~RfcEmisor~NombreEmisor~RfcReceptor~NombreReceptor~RfcPac~FechaEmision~FechaCertificacionSat~Monto~EfectoComprobante~Estatus~FechaCancelacion";
+  const line = (uuid: string, name: string, end: string) =>
+    `${uuid}~AAA~${name}~BBB~DOS~PAC~2025-01-01 10:00:00~2025-01-01 10:00:01~1.00~I~${end}`;
+
+  it("dice qué está vigente y qué se canceló", () => {
+    const text = [HEAD, line("ab-1", "UNO", "1~"), line("AB-2", "UNO", "0~2025-03-01 09:00:00"), line("AB-3", "UNO", "0~"), ""].join(
+      "\r\n",
+    );
+    expect(readMetadata(text)).toEqual([
+      { uuid: "AB-1", cancelled: "" },
+      { uuid: "AB-2", cancelled: "2025-03-01" },
+      { uuid: "AB-3", cancelled: "?" },
+    ]);
+  });
+  it("aguanta nombres con saltos de línea o con el separador, y columnas nuevas al final", () => {
+    expect(readMetadata([HEAD, line("A", "UNO\nSA", "0~2025-03-01")].join("\r\n"))).toEqual([{ uuid: "A", cancelled: "2025-03-01" }]);
+    expect(readMetadata([HEAD, line("A", "UNO~SA", "0~2025-03-01")].join("\n"))).toEqual([{ uuid: "A", cancelled: "2025-03-01" }]);
+    expect(readMetadata([`${HEAD}~RfcACuentaTerceros`, line("A", "UNO", "0~2025-03-01~X")].join("\n"))).toEqual([
+      { uuid: "A", cancelled: "2025-03-01" },
+    ]);
+  });
+  it("si viene cortado no adivina", () => {
+    expect(() => readMetadata([HEAD, line("A", "UNO", "1~"), "B~AAA~UN"].join("\n"))).toThrow("incompletos");
+    expect(() => readMetadata("Uuid~RfcEmisor~Otra\n")).toThrow("estatus");
   });
 });

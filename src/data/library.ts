@@ -1,5 +1,6 @@
 import { unpack } from "../reader/row.ts";
 import type { Batch, Skipped } from "../reader/collect.ts";
+import type { SatStatus } from "../reader/metadata.ts";
 import { toInvoice, unreadable, type Invoice, type Problem } from "./invoice.ts";
 
 export type Unread = { id: number; file: string; reason: string };
@@ -10,13 +11,15 @@ export type Library = {
   invoices: Invoice[];
   duplicates: Duplicate[];
   unread: Unread[];
+  /** Lo que dicen los metadatos del SAT, por UUID: fecha de cancelación, o vacío si está vigente. */
+  statuses: ReadonlyMap<string, string>;
 };
 
-export const EMPTY: Library = { invoices: [], duplicates: [], unread: [] };
+export const EMPTY: Library = { invoices: [], duplicates: [], unread: [], statuses: new Map() };
 
 /** Junta lotes. Cuenta una sola vez cada UUID, aunque llegue en otro ZIP. */
 export class Collector {
-  #library: Library = { invoices: [], duplicates: [], unread: [] };
+  #library = { invoices: [] as Invoice[], duplicates: [] as Duplicate[], unread: [] as Unread[], statuses: new Map<string, string>() };
   #byUuid = new Map<string, Invoice>();
   #next = 1;
 
@@ -44,12 +47,17 @@ export class Collector {
     }
   }
 
+  /** Una factura cancelada no vuelve a estar vigente: si dos archivos no coinciden, gana la cancelación. */
+  mark(statuses: SatStatus[]): void {
+    for (const { uuid, cancelled } of statuses) this.#library.statuses.set(uuid, cancelled || (this.#library.statuses.get(uuid) ?? ""));
+  }
+
   skip({ name, reason }: Skipped): void {
     this.#library.unread.push({ id: this.#next++, file: name, reason });
   }
 
   snapshot(): Library {
-    const { invoices, duplicates, unread } = this.#library;
-    return { invoices: invoices.slice(), duplicates: duplicates.slice(), unread: unread.slice() };
+    const { invoices, duplicates, unread, statuses } = this.#library;
+    return { invoices: invoices.slice(), duplicates: duplicates.slice(), unread: unread.slice(), statuses };
   }
 }

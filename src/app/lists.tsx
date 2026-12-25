@@ -170,10 +170,12 @@ const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 export function InvoiceList({
   items,
   direction,
+  statuses,
   query,
   onQuery,
 }: {
   items: Invoice[];
+  statuses: ReadonlyMap<string, string>;
   direction: Direction;
   query: string;
   onQuery: (query: string) => void;
@@ -201,7 +203,12 @@ export function InvoiceList({
         render: (v) => <Who {...other(v, direction)} />,
         sort: (a, b) => byText(other(a, direction).name, other(b, direction).name),
       },
-      { key: "group", title: "Tipo", width: "9rem", render: (v) => GROUP_SHORT[v.group] },
+      {
+        key: "group",
+        title: "Tipo",
+        width: "9rem",
+        render: (v) => (statuses.get(v.uuid) ? <span className="off">Cancelada</span> : GROUP_SHORT[v.group]),
+      },
       { key: "subtotal", title: "Subtotal", width: "minmax(0, 0.8fr)", numeric: true, render: (v) => money(v.subtotal) },
       {
         key: "vat",
@@ -224,7 +231,7 @@ export function InvoiceList({
         sort: (a, b) => a.total + a.paid - b.total - b.paid,
       },
     ],
-    [direction],
+    [direction, statuses],
   );
   const shown = useMemo(() => {
     const words = plain(deferred).split(/\s+/).filter(Boolean);

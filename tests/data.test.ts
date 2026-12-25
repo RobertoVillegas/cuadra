@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { toInvoice, type Invoice } from "../src/data/invoice.ts";
 import { Collector } from "../src/data/library.ts";
 import { sampleZip } from "../src/data/sample.ts";
-import { ledger, months, owners, partners, report, type Filter } from "../src/data/summary.ts";
+import { ledger, months, owners, report, type Filter } from "../src/data/summary.ts";
 import { workbook } from "../src/data/workbook.ts";
 import { serial, xlsx } from "../src/data/xlsx.ts";
 import { collect } from "../src/reader/collect.ts";
@@ -65,7 +65,7 @@ const load = async (zips: Blob[]) => {
   await collect(
     zips.map((blob, i) => ({ name: `${i}.zip`, blob })),
     (files) => engine.read(files),
-    { batch: (b) => library.add(b), skipped: (s) => library.skip(s), progress: () => {} },
+    { batch: (b) => library.add(b), statuses: (s) => library.mark(s), skipped: (s) => library.skip(s), progress: () => {} },
   );
   return library.snapshot();
 };
@@ -102,7 +102,7 @@ describe("las cuentas", () => {
     const total = whole.ledger.net.total;
     expect(total).toBeGreaterThan(0);
     expect(byMonth.reduce((a, b) => a + b, 0)).toBe(total);
-    expect(partners(whole.invoices, "received").reduce((sum, p) => sum + p.total, 0)).toBe(total);
+    expect(whole.partners.reduce((sum, p) => sum + p.total, 0)).toBe(total);
   });
 
   it("las notas de crédito restan y los pagos van aparte", () => {
@@ -131,7 +131,7 @@ describe("el Excel", () => {
 
   it("trae las cinco hojas con los mismos totales", async () => {
     const r = report(await sample, { me: "DEM010101AA1", direction: "received", month: "" }, null);
-    const files = unzipSync(new Uint8Array(await (await xlsx(workbook(r))).arrayBuffer()));
+    const files = unzipSync(new Uint8Array(await (await xlsx(workbook(r, new Map()))).arrayBuffer()));
     const parser = new XMLParser({ ignoreAttributes: false, isArray: (n) => n === "row" || n === "c" || n === "sheet" });
     const sheets = parser.parse(strFromU8(files["xl/workbook.xml"]!)).workbook.sheets.sheet.map((s: { "@_name": string }) => s["@_name"]);
     expect(sheets).toEqual(["Riesgos", "Resumen", "Proveedores", "Facturas", "Por revisar"]);

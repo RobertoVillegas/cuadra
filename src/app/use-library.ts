@@ -41,6 +41,7 @@ export function useLibrary() {
         worker.addEventListener("message", ({ data }: MessageEvent<FromWorker>) => {
           if (session.current !== current) return;
           if (data.kind === "batch") collector.add(data.batch);
+          else if (data.kind === "statuses") collector.mark(data.statuses);
           else if (data.kind === "skipped") collector.skip(data.skipped);
           else if (data.kind === "error") fail(data.message);
           else if (data.kind === "progress") {

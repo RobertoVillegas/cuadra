@@ -117,9 +117,38 @@ export function sampleFiles(count: number, year = 2025, seed = 7): SampleFile[] 
   return files;
 }
 
+/** Los metadatos de esas facturas, con algunas canceladas. */
+export function sampleMetadata(files: SampleFile[]): string {
+  const lines = files.map(({ xml }, i) => {
+    const get = (pattern: RegExp) => pattern.exec(xml)?.[1] ?? "";
+    const cancelled = i % 83 === 20;
+    return [
+      get(/ UUID="([^"]+)"/).toLowerCase(),
+      ...[
+        /Emisor Rfc="([^"]+)"/,
+        /Emisor Rfc="[^"]+" Nombre="([^"]+)"/,
+        /Receptor Rfc="([^"]+)"/,
+        /Receptor Rfc="[^"]+" Nombre="([^"]+)"/,
+      ].map(get),
+      "AAA010101AAA",
+      ...[/ Fecha="([^"]+)"/, / FechaTimbrado="([^"]+)"/].map((p) => get(p).replace("T", " ")),
+      get(/ Total="([^"]+)"/),
+      get(/TipoDeComprobante="([^"]+)"/),
+      cancelled ? "0" : "1",
+      cancelled ? "2025-12-19 10:15:00" : "",
+    ].join("~");
+  });
+  const head =
+    "Uuid~RfcEmisor~NombreEmisor~RfcReceptor~NombreReceptor~RfcPac~FechaEmision~FechaCertificacionSat~Monto~EfectoComprobante~Estatus~FechaCancelacion";
+  return `${[head, ...lines].join("\r\n")}\r\n`;
+}
+
 export function sampleZip(count: number): Blob {
   const files = sampleFiles(count);
+  const metadata = sampleMetadata(files);
   files.push({ name: "cortado-por-la-descarga.xml", xml: files[0]!.xml.slice(0, 3000) });
-  const zipped = zipSync(Object.fromEntries(files.map((f) => [f.name, strToU8(f.xml)])), { level: 1 });
+  const zipped = zipSync(Object.fromEntries([...files, { name: "metadatos.txt", xml: metadata }].map((f) => [f.name, strToU8(f.xml)])), {
+    level: 1,
+  });
   return new Blob([zipped as Uint8Array<ArrayBuffer>], { type: "application/zip" });
 }

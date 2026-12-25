@@ -2,11 +2,13 @@ import wasmUrl from "../../engine/cuadra.wasm?url";
 import { collect, type Batch, type Progress, type Skipped, type Source } from "./collect.ts";
 import { Engine } from "./engine.ts";
 import { readWithoutEngine } from "./fallback.ts";
+import type { SatStatus } from "./metadata.ts";
 import type { Packed } from "./row.ts";
 import type { Stored } from "./stored.ts";
 
 export type FromWorker =
   | { kind: "batch"; batch: Batch }
+  | { kind: "statuses"; statuses: SatStatus[] }
   | { kind: "skipped"; skipped: Skipped }
   | { kind: "progress"; progress: Progress }
   | { kind: "done" }
@@ -44,6 +46,7 @@ addEventListener("message", ({ data }: MessageEvent<Source[]>) => {
     try {
       await collect(data, reader(await engine), {
         batch: (batch) => send({ kind: "batch", batch }, [batch.packed.nums.buffer]),
+        statuses: (statuses) => send({ kind: "statuses", statuses }),
         skipped: (skipped) => send({ kind: "skipped", skipped }),
         progress: (progress) => send({ kind: "progress", progress }),
       });

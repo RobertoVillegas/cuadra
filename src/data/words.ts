@@ -30,6 +30,7 @@ export const PROBLEM_NAME: Record<Problem["kind"], string> = {
   unreadable: "No se pudo leer",
 };
 export const RISK_NAME: Record<RiskKind, string> = {
+  cancelled: "Factura cancelada",
   blacklisted: "Proveedor en la lista negra",
   cash: "Pagada en efectivo",
   fuelCash: "Combustible en efectivo",
@@ -37,6 +38,7 @@ export const RISK_NAME: Record<RiskKind, string> = {
   alleged: "Proveedor en revisión",
 };
 export const RISK_REASON: Record<RiskKind, string> = {
+  cancelled: "Ya no es válida. Si hay otra que la sustituye, usa esa",
   blacklisted: "El SAT ya resolvió que sus facturas no tienen efecto fiscal",
   cash: "Más de $2,000 en efectivo no se deduce",
   fuelCash: "No se deduce, sin importar el monto",

@@ -1,12 +1,14 @@
 import type { Blacklist } from "./blacklist.ts";
 import { money, type Invoice } from "./invoice.ts";
+import { UNKNOWN_DATE } from "../reader/metadata.ts";
 import type { Direction } from "./summary.ts";
 
 /** Lo que puede costar dinero de una factura que, por lo demás, está bien hecha. */
-export type RiskKind = "blacklisted" | "cash" | "fuelCash" | "unsettled" | "alleged";
+export type RiskKind = "cancelled" | "blacklisted" | "cash" | "fuelCash" | "unsettled" | "alleged";
 
 /** `lost`: como está, normalmente no se deduce. `pending`: todavía se puede resolver. */
 export const RISK_LEVEL: Record<RiskKind, "lost" | "pending"> = {
+  cancelled: "lost",
   blacklisted: "lost",
   cash: "lost",
   fuelCash: "lost",
@@ -20,7 +22,8 @@ export type Risk = {
   kind: RiskKind;
   invoice: Invoice;
   detail: string;
-  /** Centavos. Negativos en una nota de crédito. */ deduction: number;
+  /** Centavos. Negativos en una nota de crédito. */
+  deduction: number;
   vat: number;
 };
 export type Sum = { count: number; deduction: number; vat: number };
@@ -29,7 +32,7 @@ export type Risks = {
   byKind: Record<RiskKind, Sum>;
   /** Cada factura cuenta una vez, aunque tenga varios problemas. */
   lost: Sum;
-  /** Total de las facturas en riesgo, por RFC del proveedor. */
+  /** Total de las facturas vigentes en riesgo, por RFC del proveedor. */
   lostByIssuer: Map<string, number>;
 };
 
@@ -57,11 +60,14 @@ export function settlements(invoices: Invoice[]): Map<string, Settled> {
 
 const day = (iso: string) => iso.split("-").toReversed().join("/");
 
+/** Lo que se sabe además del XML. Sin `blacklist`, esa lista no se pudo revisar. */
+export type Outside = { blacklist: Blacklist | null; statuses: ReadonlyMap<string, string> };
+
 function check(
   v: Invoice,
   direction: Direction,
   settled: Settled | undefined,
-  blacklist: Blacklist | null,
+  { blacklist, statuses }: Outside,
 ): Omit<Risk, "id" | "invoice">[] {
   // Las notas de crédito de un proveedor de la lista restan de lo que está en juego.
   const credit = v.group === "credit";
@@ -69,6 +75,14 @@ function check(
   const sign = credit ? -1 : 1;
   const found: Omit<Risk, "id" | "invoice">[] = [];
   const whole = { deduction: sign * (v.subtotal - v.discount), vat: sign * v.vat };
+
+  const cancelled = statuses.get(v.uuid);
+  if (cancelled) {
+    // Lo demás ya no importa. Una nota de crédito cancelada tampoco resta.
+    if (direction === "issued" || credit) return [];
+    const when = cancelled === UNKNOWN_DATE ? "" : ` el ${day(cancelled)}`;
+    return [{ kind: "cancelled", ...whole, detail: `Se canceló${when}, según los metadatos del SAT` }];
+  }
 
   if (direction === "received") {
     const standing = blacklist?.people.get(v.issuer);
@@ -106,20 +120,20 @@ function addTo(sum: Sum, { deduction, vat }: { deduction: number; vat: number },
   sum.vat += vat;
 }
 
-export function findRisks(invoices: Invoice[], direction: Direction, settled: Map<string, Settled>, blacklist: Blacklist | null): Risks {
+export function findRisks(invoices: Invoice[], direction: Direction, settled: Map<string, Settled>, outside: Outside): Risks {
   const byKind = Object.fromEntries(RISK_KINDS.map((kind) => [kind, emptySum()])) as Record<RiskKind, Sum>;
   const result: Risks = { items: [], byKind, lost: emptySum(), lostByIssuer: new Map() };
   for (const v of invoices) {
     const credit = v.group === "credit";
     const sign = credit ? -1 : 1;
-    const found = check(v, direction, settled.get(v.uuid), blacklist);
+    const found = check(v, direction, settled.get(v.uuid), outside);
     for (const risk of found) {
       result.items.push({ ...risk, id: `${v.id}-${risk.kind}`, invoice: v });
       addTo(byKind[risk.kind], risk, !credit);
     }
     if (!found.some(({ kind }) => RISK_LEVEL[kind] === "lost")) continue;
     addTo(result.lost, { deduction: sign * (v.subtotal - v.discount), vat: sign * v.vat }, !credit);
-    result.lostByIssuer.set(v.issuer, (result.lostByIssuer.get(v.issuer) ?? 0) + sign * v.total);
+    if (!outside.statuses.get(v.uuid)) result.lostByIssuer.set(v.issuer, (result.lostByIssuer.get(v.issuer) ?? 0) + sign * v.total);
   }
   result.items.sort(
     (a, b) =>

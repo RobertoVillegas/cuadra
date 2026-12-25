@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { strToU8, unzipSync, zipSync } from "fflate";
-import { sampleFiles } from "../src/data/sample.ts";
+import { sampleFiles, sampleMetadata } from "../src/data/sample.ts";
 
 const zip = (files: Record<string, string>) =>
   Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([name, text]) => [name, strToU8(text)]))));
@@ -65,6 +65,27 @@ test("cruza tus facturas con la lista real del SAT", async ({ page }) => {
   await expect(page.getByText(/Está como definitivo en la lista 69-B/)).toBeVisible();
 });
 
+test("con los metadatos marca las canceladas, vengan antes o después de los XML", async ({ page }) => {
+  const [bill] = sampleFiles(40).filter((f) => f.xml.includes('Receptor Rfc="DEM010101AA1"') && f.xml.includes('MetodoPago="PUE"'));
+  const metadata = sampleMetadata([bill!]).replace(/~1~(\r\n)$/, "~0~2025-11-03 08:00:00$1");
+  const input = page.locator("input[type=file]");
+  await page.goto("/");
+  await input.setInputFiles([file("metadatos.zip", zip({ "ABC_01.txt": metadata }))]);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ahora suelta los XML");
+  await input.setInputFiles([file("sat.zip", zip({ "a.xml": bill!.xml }))]);
+  await page.getByLabel("RFC").selectOption("DEM010101AA1");
+  await expect(page.getByText("Se canceló el 03/11/2025, según los metadatos del SAT")).toBeVisible();
+  await page.getByRole("tab", { name: "Totales" }).click();
+  await expect(page.getByText(/No entran en la suma: 1 CFDI cancelado/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Empezar de nuevo" }).click();
+  await input.setInputFiles([file("sat.zip", zip({ "a.xml": bill!.xml }))]);
+  await page.getByLabel("RFC").selectOption("DEM010101AA1");
+  await expect(page.getByText("El XML no lo dice. Suelta también los metadatos del SAT")).toBeVisible();
+  await input.setInputFiles([{ name: "metadatos.txt", mimeType: "text/plain", buffer: Buffer.from(metadata) }]);
+  await expect(page.locator(".risks")).toContainText("Ya no es válida");
+});
+
 test("si la lista no carga, no dice que todo está bien", async ({ page }) => {
   await page.route("**/listas/69b.txt", (route) => route.abort());
   await page.goto("/");
@@ -96,7 +117,7 @@ test("si no hay ninguna factura, lo dice y explica por qué", async ({ page }) =
   await page.goto("/");
   await page.locator("input[type=file]").setInputFiles([file("fotos.zip", zip({ "a.pdf": "x" })), file("notas.txt", Buffer.from("x"))]);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("No hay facturas en esos archivos");
-  await expect(page.getByText("El ZIP no trae archivos XML")).toBeVisible();
+  await expect(page.getByText("El ZIP no trae facturas ni metadatos")).toBeVisible();
   await expect(page.getByRole("button", { name: "Exportar a Excel" })).toBeDisabled();
 });
 

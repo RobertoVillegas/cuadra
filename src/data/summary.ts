@@ -146,19 +146,29 @@ export type Report = {
   ledger: Ledger;
   partners: Partner[];
   risks: Risks;
+  /** Facturas canceladas de la selección. No entran en los totales. */
+  cancelled: Invoice[];
+  /** Cuántas facturas de la selección aparecen en los metadatos del SAT. */
+  checkedStatus: number;
   review: Review[];
 };
 
 /** Sin `blacklist` no se revisa la lista 69-B: quien llama debe decirlo. */
 export function report(library: Library, filter: Filter, blacklist: Blacklist | null): Report {
   const invoices = select(library.invoices, filter);
-  const risks = findRisks(invoices, filter.direction, settlements(library.invoices), blacklist);
+  const { statuses } = library;
+  const isValid = (v: Invoice) => !statuses.get(v.uuid);
+  const valid = invoices.filter(isValid);
+  // Un complemento de pago cancelado no liquida nada.
+  const risks = findRisks(invoices, filter.direction, settlements(library.invoices.filter(isValid)), { blacklist, statuses });
   return {
     filter,
     invoices,
-    ledger: ledger(invoices),
-    partners: partners(invoices, filter.direction, risks.lostByIssuer),
+    ledger: ledger(valid),
+    partners: partners(valid, filter.direction, risks.lostByIssuer),
     risks,
+    cancelled: invoices.filter((v) => !isValid(v)),
+    checkedStatus: statuses.size ? invoices.reduce((n, v) => n + (statuses.has(v.uuid) ? 1 : 0), 0) : 0,
     review: review(invoices, library.duplicates, library.unread, filter),
   };
 }

@@ -1,6 +1,7 @@
 import type { Group } from "./invoice.ts";
+import { UNKNOWN_DATE } from "../reader/metadata.ts";
 import type { Line, Report } from "./summary.ts";
-import { GROUP_NAME, GROUP_SHORT, PARTNER_NAME, PARTNERS_NAME, PROBLEM_NAME, RISK_NAME } from "./words.ts";
+import { GROUP_NAME, GROUP_SHORT, PARTNER_NAME, PARTNERS_NAME, PROBLEM_NAME, RISK_NAME, shortDate } from "./words.ts";
 import type { Cell, Column, Sheet } from "./xlsx.ts";
 
 const text = (title: string, width = 14): Column => ({ title, width, type: "text" });
@@ -22,7 +23,12 @@ const line = (l: Line): Cell[] => [l.subtotal, l.discount, l.vat, l.ieps, l.othe
 const ROWS: Group[] = ["pue", "ppd", "noMethod", "credit"];
 
 /** El libro de Excel con lo mismo que se ve en pantalla. Importes en pesos. */
-export function workbook({ filter, invoices, ledger, partners, risks, review }: Report): Sheet[] {
+export function workbook({ filter, invoices, ledger, partners, risks, review }: Report, statuses: ReadonlyMap<string, string>): Sheet[] {
+  const satStatus = (uuid: string): string => {
+    const cancelled = statuses.get(uuid);
+    if (cancelled === undefined) return "Sin dato";
+    return cancelled === "" ? "Vigente" : cancelled === UNKNOWN_DATE ? "Cancelada" : `Cancelada el ${shortDate(cancelled)}`;
+  };
   const { direction } = filter;
   const partner = PARTNER_NAME[direction];
   const counterpart = (v: { issuer: string; issuerName: string; receiver: string; receiverName: string }): [string, string] =>
@@ -100,6 +106,7 @@ export function workbook({ filter, invoices, ledger, partners, risks, review }: 
         text("Moneda", 9),
         { title: "Tipo de cambio", width: 14, type: "rate" },
         text("UUID", 40),
+        text("Estatus en el SAT", 24),
         text("Por revisar", 60),
         text("Archivo", 44),
       ],
@@ -117,6 +124,7 @@ export function workbook({ filter, invoices, ledger, partners, risks, review }: 
             v.currency === "XXX" ? "" : v.currency,
             v.currency === "XXX" ? null : v.rate || null,
             v.uuid,
+            satStatus(v.uuid),
             v.problems.map((p) => p.detail).join(". "),
             v.file,
           ];

@@ -58,7 +58,7 @@ function FileButton({ label, primary, onSources }: { label: string; primary?: bo
         type="file"
         multiple
         hidden
-        accept=".zip,.xml"
+        accept=".zip,.xml,.txt"
         aria-label={label}
         onChange={(event) => {
           onSources(fromList(event.target.files ?? []));
@@ -99,8 +99,8 @@ function Welcome({ list, onSources, onSample }: { list: BlacklistState; onSource
           <dd>{checked}</dd>
         </div>
         <div>
-          <dt>No consulta al SAT</dt>
-          <dd>El XML no dice si una factura se canceló después. Eso se verifica en el portal del SAT.</dd>
+          <dt>También detecta canceladas</dt>
+          <dd>El XML no dice si una factura se canceló. Suelta además los metadatos que descargas del SAT y las marca.</dd>
         </div>
       </dl>
     </main>
@@ -152,7 +152,7 @@ export function App() {
     try {
       const [{ workbook }, { xlsx }] = await Promise.all([import("../data/workbook.ts"), import("../data/xlsx.ts")]);
       const name = ["cuadra", DIRECTION_NAME[direction].toLowerCase(), month].filter(Boolean).join("-");
-      download(await xlsx(workbook(current)), `${name}.xlsx`);
+      download(await xlsx(workbook(current, library.statuses)), `${name}.xlsx`);
     } catch (reason) {
       console.error(reason);
       setExportError(true);
@@ -182,7 +182,8 @@ export function App() {
   };
 
   const loaded = library.invoices.length > 0;
-  const nothing = !loaded && library.unread.length > 0;
+  const onlyMetadata = library.statuses.size > 0;
+  const nothing = !loaded && (library.unread.length > 0 || onlyMetadata);
   const working = progress !== null;
   return (
     <>
@@ -231,10 +232,14 @@ export function App() {
       {nothing && !working && (
         <main className="container desk">
           <div className="none">
-            <h1>No hay facturas en esos archivos</h1>
-            <p>Cuadra lee los XML de CFDI 3.3 y 4.0. Los PDF y los metadatos en TXT no traen los importes completos.</p>
+            <h1>{onlyMetadata ? "Ahora suelta los XML" : "No hay facturas en esos archivos"}</h1>
+            <p>
+              {onlyMetadata
+                ? "Ya tengo los metadatos, que dicen qué se canceló. Faltan las facturas: agrega el ZIP con los XML del mismo periodo."
+                : "Cuadra lee los XML de CFDI 3.3 y 4.0, sueltos o en ZIP. Un PDF no trae los datos completos."}
+            </p>
           </div>
-          <ReviewList items={current.review} direction={direction} />
+          {current.review.length > 0 && <ReviewList items={current.review} direction={direction} />}
         </main>
       )}
       {loaded && (
@@ -280,7 +285,12 @@ export function App() {
           {invented.length > 0 && (
             <p className="demo">Estás viendo un ejemplo: las facturas, los proveedores y sus problemas son inventados.</p>
           )}
-          <RiskTable risks={current.risks} direction={direction} list={list} />
+          <RiskTable
+            risks={current.risks}
+            direction={direction}
+            list={list}
+            status={{ loaded: library.statuses.size > 0, checked: current.checkedStatus, total: current.invoices.length }}
+          />
 
           <section>
             <h2 className="visually-hidden">Detalle</h2>
@@ -304,10 +314,12 @@ export function App() {
             </div>
             <div id="panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
               {tab === "risks" && <RiskList items={current.risks.items} direction={direction} />}
-              {tab === "totals" && <LedgerTable ledger={current.ledger} />}
+              {tab === "totals" && <LedgerTable ledger={current.ledger} cancelled={current.cancelled} />}
               {tab === "review" && <ReviewList items={current.review} direction={direction} />}
               {tab === "partners" && <PartnerList items={current.partners} direction={direction} onPick={pickPartner} />}
-              {tab === "invoices" && <InvoiceList items={current.invoices} direction={direction} query={query} onQuery={setQuery} />}
+              {tab === "invoices" && (
+                <InvoiceList statuses={library.statuses} items={current.invoices} direction={direction} query={query} onQuery={setQuery} />
+              )}
             </div>
           </section>
         </main>

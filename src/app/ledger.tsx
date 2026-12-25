@@ -1,4 +1,4 @@
-import { money, type Group } from "../data/invoice.ts";
+import { money, type Group, type Invoice } from "../data/invoice.ts";
 import type { Ledger, Line } from "../data/summary.ts";
 import { GROUP_NAME, integer, plural } from "../data/words.ts";
 
@@ -33,9 +33,11 @@ function LedgerRow({ name, line, strong }: { name: string; line: Line; strong?: 
 }
 
 /** El libro: cada renglón es una suma que tiene que cerrar. */
-export function LedgerTable({ ledger }: { ledger: Ledger }) {
+export function LedgerTable({ ledger, cancelled }: { ledger: Ledger; cancelled: Invoice[] }) {
   const { lines, net, payments, transfers } = ledger;
   const aside = [
+    cancelled.length > 0 &&
+      `${plural(cancelled.length, "CFDI cancelado", "CFDI cancelados")} por ${money(cancelled.reduce((sum, v) => sum + v.total + v.paid, 0))}`,
     payments.count > 0 &&
       `${plural(payments.count, "complemento de pago", "complementos de pago")} por ${money(payments.paid)}, con ${money(payments.vat)} de IVA`,
     lines.payroll && `${plural(lines.payroll.count, "recibo de nómina", "recibos de nómina")} por ${money(lines.payroll.total)}`,

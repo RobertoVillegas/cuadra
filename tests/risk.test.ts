@@ -34,8 +34,12 @@ const sale = (total: number, over: Partial<Row> = {}) =>
 const payment = (settles: string) => invoice({ type: "P", method: "", currency: "XXX", settles });
 const standing = (over: Partial<Standing> = {}): Standing => ({ status: "final", date: "2025-08-14", cleared: false, ...over });
 const listed = (s: Standing): Blacklist => ({ cutoff: "2026-11-30", people: new Map([["AAA010101AAA", s]]) });
-const risks = (invoices: Invoice[], list: Blacklist | null = null, direction: "received" | "issued" = "received") =>
-  findRisks(invoices, direction, settlements(invoices), list);
+const risks = (
+  invoices: Invoice[],
+  list: Blacklist | null = null,
+  direction: "received" | "issued" = "received",
+  statuses: Map<string, string> = new Map(),
+) => findRisks(invoices, direction, settlements(invoices), { blacklist: list, statuses });
 const kinds = (...args: Parameters<typeof risks>) => risks(...args).items.map((r) => r.kind);
 
 describe("pagos en efectivo", () => {
@@ -78,12 +82,42 @@ describe("PPD sin complemento", () => {
     library.add({ names: files.map((_, i) => `${i}`), packed: engine.read(files) });
     const { invoices, duplicates, unread } = library.snapshot();
     const by = (month: string) =>
-      report({ invoices, duplicates, unread }, { me: "DEM010101AA1", direction: "received", month }, null).risks.byKind.unsettled.count;
+      report({ invoices, duplicates, unread, statuses: new Map() }, { me: "DEM010101AA1", direction: "received", month }, null).risks.byKind
+        .unsettled.count;
     const months = Array.from({ length: 12 }, (_, i) => by(`2025-${String(i + 1).padStart(2, "0")}`));
     expect(months.reduce((a, b) => a + b, 0)).toBe(by(""));
     expect(by("")).toBeLessThan(invoices.filter((v) => v.group === "ppd" && v.receiver === "DEM010101AA1").length);
   });
   it("también avisa de los que te toca emitir", () => expect(kinds([ppd()], null, "issued")).toEqual(["unsettled"]));
+});
+
+describe("canceladas", () => {
+  const cancelled = (...uuids: string[]) => new Map(uuids.map((uuid) => [uuid, "2025-03-01"]));
+  it("se marca una vez y lo demás deja de importar", () => {
+    const v = sale(11_600, { form: "01", uuid: "X" });
+    const r = risks([v], listed(standing()), "received", cancelled("X"));
+    expect(r.items.map((i) => [i.kind, i.detail])).toEqual([["cancelled", "Se canceló el 01/03/2025, según los metadatos del SAT"]]);
+    expect(r.lost).toEqual({ count: 1, deduction: 1_000_000, vat: 160_000 });
+    expect(risks([v], null, "received", new Map([["X", ""]])).items.map((i) => i.kind)).toEqual(["cash"]);
+  });
+  it("sale de los totales, y un complemento cancelado no liquida la factura", () => {
+    const [a, b] = [sale(1160, { uuid: "A", method: "PPD", form: "99" }), sale(116, { uuid: "B" })];
+    const pay = payment(`A,${1160 * M},03,0;`);
+    const run = (statuses: Map<string, string>) =>
+      report({ invoices: [a, b, pay], duplicates: [], unread: [], statuses }, { me: "YO", direction: "received", month: "" }, null);
+    expect(run(new Map()).risks.items).toEqual([]);
+    const r = run(cancelled("B", pay.uuid));
+    expect(r.ledger.net.total).toBe(116_000);
+    expect(r.cancelled).toHaveLength(2);
+    expect(r.checkedStatus).toBe(2);
+    expect(r.risks.items.map((i) => i.kind)).toEqual(["cancelled", "unsettled"]);
+  });
+  it("si dos archivos no coinciden, gana la cancelación", () => {
+    const library = new Collector();
+    library.mark([{ uuid: "X", cancelled: "2025-03-01" }]);
+    library.mark([{ uuid: "X", cancelled: "" }]);
+    expect(library.snapshot().statuses.get("X")).toBe("2025-03-01");
+  });
 });
 
 describe("lista negra", () => {

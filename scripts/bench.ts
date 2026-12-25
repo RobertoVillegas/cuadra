@@ -20,7 +20,12 @@ console.log(`${count} CFDI, ZIP de ${(zip.length / 1e6).toFixed(1)} MB, ${(plain
 const engine = new Engine(new WebAssembly.Module(readFileSync(new URL("../engine/cuadra.wasm", import.meta.url))));
 const whole = async (read: (files: Stored[]) => Packed) => {
   const library = new Collector();
-  await collect([{ name: "a.zip", blob }], read, { batch: (b) => library.add(b), skipped: (s) => library.skip(s), progress: () => {} });
+  await collect([{ name: "a.zip", blob }], read, {
+    batch: (b) => library.add(b),
+    statuses: (s) => library.mark(s),
+    skipped: (s) => library.skip(s),
+    progress: () => {},
+  });
   const { invoices, duplicates, unread } = library.snapshot();
   return `${invoices.length} facturas, ${duplicates.length} repetidas, ${unread.length} sin leer`;
 };
