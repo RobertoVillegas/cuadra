@@ -1,44 +1,71 @@
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
 
-export type TableColumn<T> = {
+export type TableColumn<Item> = {
   key: string;
   title: string;
-  /** Ancho en CSS grid. */
+  /** A CSS grid track size. */
   width: string;
-  numeric?: boolean;
-  render: (item: T) => ReactNode;
-  sort?: (a: T, b: T) => number;
+  isNumeric?: boolean;
+  render: (item: Item) => ReactNode;
+  compare?: (a: Item, b: Item) => number;
 };
-export type Sort = { key: string; down: boolean };
+export type Sort = { key: string; isDescending: boolean };
 
 const NARROW = "(max-width: 60rem)";
-const watch = (notify: () => void) => {
+const subscribe = (notify: () => void) => {
   const query = matchMedia(NARROW);
   query.addEventListener("change", notify);
   return () => query.removeEventListener("change", notify);
 };
-const useNarrow = () => useSyncExternalStore(watch, () => matchMedia(NARROW).matches);
+const useIsNarrow = () => useSyncExternalStore(subscribe, () => matchMedia(NARROW).matches);
 
-type Props<T> = {
+function SortButton({ title, direction, onClick }: { title: string; direction: "up" | "down" | null; onClick: () => void }) {
+  return (
+    <button type="button" className="sort" onClick={onClick}>
+      {title}
+      <svg viewBox="0 0 8 12" width="8" height="12" aria-hidden="true">
+        <path d="M4 0l4 5H0z" opacity={direction === "up" ? 1 : 0.25} />
+        <path d="M4 12L0 7h8z" opacity={direction === "down" ? 1 : 0.25} />
+      </svg>
+    </button>
+  );
+}
+
+function ColumnHeader<Item>({ column, sort, onSort }: { column: TableColumn<Item>; sort?: Sort; onSort?: (key: string) => void }) {
+  const { key, title, isNumeric, compare } = column;
+  const isSorted = sort?.key === key;
+  const direction = isSorted ? (sort.isDescending ? "down" : "up") : null;
+  return (
+    <div
+      role="columnheader"
+      className={isNumeric ? "cell num" : "cell"}
+      aria-sort={direction ? (direction === "down" ? "descending" : "ascending") : undefined}
+    >
+      {compare && onSort ? <SortButton title={title} direction={direction} onClick={() => onSort(key)} /> : title}
+    </div>
+  );
+}
+
+type Props<Item> = {
   label: string;
-  items: T[];
-  columns: TableColumn<T>[];
-  id: (item: T) => string | number;
+  items: Array<Item>;
+  columns: Array<TableColumn<Item>>;
+  idOf: (item: Item) => string | number;
   rowHeight: { wide: number; narrow: number };
-  /** Nombre de clase que acomoda las celdas en pantallas angostas. */
+  /** Class that arranges the cells on narrow screens. */
   layout: string;
   sort?: Sort;
   onSort?: (key: string) => void;
 };
 
-/** Tabla que solo dibuja las filas a la vista: aguanta cientos de miles. */
-export function Table<T>({ label, items, columns, id, rowHeight, layout, sort, onSort }: Props<T>) {
+/** A table that only draws the rows in view: it can hold hundreds of thousands. */
+export function Table<Item>({ label, items, columns, idOf, rowHeight, layout, sort, onSort }: Props<Item>) {
   const body = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState(0);
-  const narrow = useNarrow();
-  const height = narrow ? rowHeight.narrow : rowHeight.wide;
-  // La posición de la tabla cambia si cambia lo que tiene arriba.
+  const height = useIsNarrow() ? rowHeight.narrow : rowHeight.wide;
+  // The table moves whenever something above it changes size.
   useLayoutEffect(() => {
     const measure = () => setOffset(body.current ? body.current.getBoundingClientRect().top + scrollY : 0);
     measure();
@@ -46,61 +73,50 @@ export function Table<T>({ label, items, columns, id, rowHeight, layout, sort, o
     observer.observe(document.body);
     return () => observer.disconnect();
   }, []);
-  const virtual = useWindowVirtualizer({
+  // oxlint-disable-next-line react/incompatible-library -- it only matters with the React Compiler, which Cuadra doesn't use
+  const virtualizer = useWindowVirtualizer({
     count: items.length,
     estimateSize: () => height,
-    getItemKey: (i) => id(items[i]!),
+    getItemKey: (index) => {
+      const item = items[index];
+      return item === undefined ? index : idOf(item);
+    },
     overscan: 12,
     scrollMargin: offset,
   });
-  useLayoutEffect(() => virtual.measure(), [virtual, height]);
-  const grid = { gridTemplateColumns: columns.map((c) => c.width).join(" ") };
+  useLayoutEffect(() => virtualizer.measure(), [virtualizer, height]);
+  const grid = { gridTemplateColumns: columns.map(({ width }) => width).join(" ") };
 
   return (
     <div className={`rows ${layout}`} role="table" aria-label={label} aria-rowcount={items.length + 1}>
       <div role="rowgroup" className="rows-head">
         <div role="row" className="row" style={grid} aria-rowindex={1}>
-          {columns.map((c) => {
-            const active = sort?.key === c.key;
-            return (
-              <div
-                key={c.key}
-                role="columnheader"
-                className={c.numeric ? "cell num" : "cell"}
-                aria-sort={active ? (sort.down ? "descending" : "ascending") : undefined}
-              >
-                {c.sort && onSort ? (
-                  <button type="button" className="sort" onClick={() => onSort(c.key)}>
-                    {c.title}
-                    <svg viewBox="0 0 8 12" width="8" height="12" aria-hidden="true">
-                      <path d="M4 0l4 5H0z" opacity={active && !sort.down ? 1 : 0.25} />
-                      <path d="M4 12L0 7h8z" opacity={active && sort.down ? 1 : 0.25} />
-                    </svg>
-                  </button>
-                ) : (
-                  c.title
-                )}
-              </div>
-            );
-          })}
+          {columns.map((column) => (
+            <ColumnHeader key={column.key} column={column} sort={sort} onSort={onSort} />
+          ))}
         </div>
       </div>
-      <div ref={body} role="rowgroup" className="rows-body" style={{ height: virtual.getTotalSize() }}>
-        {virtual.getVirtualItems().map((v) => (
-          <div
-            key={v.key}
-            role="row"
-            className="row"
-            aria-rowindex={v.index + 2}
-            style={{ ...grid, height, transform: `translateY(${v.start - offset}px)` }}
-          >
-            {columns.map((c) => (
-              <div key={c.key} role="cell" className={c.numeric ? `cell num is-${c.key}` : `cell is-${c.key}`}>
-                {c.render(items[v.index]!)}
+      <div ref={body} role="rowgroup" className="rows-body" style={{ height: virtualizer.getTotalSize() }}>
+        {virtualizer.getVirtualItems().map(({ key, index, start }) => {
+          const item = items[index];
+          return (
+            item !== undefined && (
+              <div
+                key={key}
+                role="row"
+                className="row"
+                aria-rowindex={index + 2}
+                style={{ ...grid, height, transform: `translateY(${start - offset}px)` }}
+              >
+                {columns.map((column) => (
+                  <div key={column.key} role="cell" className={`cell is-${column.key}${column.isNumeric ? " num" : ""}`}>
+                    {column.render(item)}
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        ))}
+            )
+          );
+        })}
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import wasmUrl from "../../engine/cuadra.wasm?url";
-import { collect, type Batch, type Progress, type Skipped, type Source } from "./collect.ts";
+import { collect } from "./collect.ts";
+import type { Batch, Progress, Skipped, Source } from "./collect.ts";
 import { Engine } from "./engine.ts";
 import { readWithoutEngine } from "./fallback.ts";
 import type { SatStatus } from "./metadata.ts";
@@ -8,51 +9,58 @@ import type { Stored } from "./stored.ts";
 
 export type FromWorker =
   | { kind: "batch"; batch: Batch }
-  | { kind: "statuses"; statuses: SatStatus[] }
+  | { kind: "statuses"; statuses: Array<SatStatus> }
   | { kind: "skipped"; skipped: Skipped }
   | { kind: "progress"; progress: Progress }
   | { kind: "done" }
   | { kind: "error"; message: string };
 
-const send = (message: FromWorker, transfer: Transferable[] = []) => postMessage(message, { transfer });
+const send = (message: FromWorker, transfer: Array<Transferable> = []) => postMessage(message, { transfer });
 
-const engine: Promise<Engine | null> = fetch(wasmUrl)
-  .then((response) => response.arrayBuffer())
-  .then((bytes) => WebAssembly.compile(bytes))
-  .then((module) => new Engine(module))
-  .catch((error: unknown) => {
-    console.warn("Sin motor WASM, se usa el lector de respaldo", error);
+async function loadEngine(): Promise<Engine | null> {
+  try {
+    const response = await fetch(wasmUrl);
+    return new Engine(await WebAssembly.compile(await response.arrayBuffer()));
+  } catch (error) {
+    console.warn("No WASM engine, using the fallback reader", error);
     return null;
-  });
+  }
+}
 
-/** Si el motor truena con un lote, ese lote lo lee el respaldo y el motor arranca de cero. */
-function reader(motor: Engine | null) {
-  return (files: Stored[]): Packed => {
-    if (!motor) return readWithoutEngine(files);
+/** If the engine crashes on a batch, the fallback reads that batch and the engine starts over. */
+const readWith =
+  (engine: Engine | null) =>
+  (files: Array<Stored>): Packed => {
+    if (!engine) {
+      return readWithoutEngine(files);
+    }
     try {
-      return motor.read(files);
+      return engine.read(files);
     } catch (error) {
-      console.warn("El motor falló con un lote, lo lee el respaldo", error);
-      motor.reset();
+      console.warn("The engine failed on a batch, the fallback will read it", error);
+      engine.reset();
       return readWithoutEngine(files);
     }
   };
+
+const engine = loadEngine();
+
+async function handle(sources: Array<Source>): Promise<void> {
+  try {
+    await collect(sources, readWith(await engine), {
+      batch: (batch) => send({ kind: "batch", batch }, [batch.packed.numbers.buffer]),
+      statuses: (statuses) => send({ kind: "statuses", statuses }),
+      skipped: (skipped) => send({ kind: "skipped", skipped }),
+      progress: (progress) => send({ kind: "progress", progress }),
+    });
+    send({ kind: "done" });
+  } catch (error) {
+    send({ kind: "error", message: error instanceof Error ? error.message : String(error) });
+  }
 }
 
-let queue: Promise<void> = Promise.resolve();
-
-addEventListener("message", ({ data }: MessageEvent<Source[]>) => {
-  queue = queue.then(async () => {
-    try {
-      await collect(data, reader(await engine), {
-        batch: (batch) => send({ kind: "batch", batch }, [batch.packed.nums.buffer]),
-        statuses: (statuses) => send({ kind: "statuses", statuses }),
-        skipped: (skipped) => send({ kind: "skipped", skipped }),
-        progress: (progress) => send({ kind: "progress", progress }),
-      });
-      send({ kind: "done" });
-    } catch (error) {
-      send({ kind: "error", message: error instanceof Error ? error.message : String(error) });
-    }
-  });
+// One drop at a time, in the order they arrived.
+let queue = Promise.resolve();
+addEventListener("message", ({ data }: MessageEvent<Array<Source>>) => {
+  queue = queue.then(() => handle(data));
 });

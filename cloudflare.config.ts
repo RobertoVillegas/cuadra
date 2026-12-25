@@ -1,6 +1,6 @@
 import { defineConfig } from "cf/config";
 
-// Sitio estático: no hay código en el servidor que pueda recibir una factura.
+// A static site: there's no code on the server that could receive an invoice.
 export default defineConfig({
   worker: {
     name: "cuadra",

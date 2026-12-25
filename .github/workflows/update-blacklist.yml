@@ -1,0 +1,32 @@
+name: Lista 69-B del SAT
+
+# Checks every day whether the SAT published a new list. If it changed, it's committed to main and
+# Cloudflare publishes the site with it. If the SAT changed the format, this fails and the previous list stays.
+on:
+  schedule:
+    - cron: "23 13 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-blacklist
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: node scripts/update-blacklist.ts
+      - name: Commit if it changed
+        run: |
+          if git diff --quiet -- public/lists; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "datos: lista 69-B con corte al $(head -1 public/lists/69b.txt)" -- public/lists
+          git push

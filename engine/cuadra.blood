@@ -1,19 +1,19 @@
-/// Lee lotes de CFDI 3.3 y 4.0 y saca una fila por archivo.
+/// Reads batches of CFDI 3.3 and 4.0 into one row per file.
 ///
-/// `src/reader/fallback.ts` hace lo mismo en TypeScript: es el respaldo si el WASM falla, y las
-/// pruebas comparan los dos. Si cambias uno, cambia el otro.
+/// `src/reader/fallback.ts` does the same in TypeScript: it steps in when the WASM fails, and the
+/// tests compare both. Change one, change the other.
 ///
-/// Entrada, repetida por archivo, en little endian:
-///     u32 método (0 sin comprimir, 8 deflate, 255 archivo suelto sin CRC)
-///     u32 CRC-32, u32 tamaño original, u32 tamaño guardado, bytes
-/// Salida: textos separados por US (0x1F) y filas por RS (0x1E), que un XML no puede traer,
-/// y `NUMS` números f64 por fila. Los importes van en millonésimas.
+/// Input, repeated for each file, in little endian:
+///     u32 method (0 stored, 8 deflate, 255 a file on its own, without a CRC)
+///     u32 CRC-32, u32 original size, u32 stored size, bytes
+/// Output: texts separated by US (0x1F) and rows by RS (0x1E), neither of which XML allows, and
+/// `NUMS` f64 numbers per row. Amounts are in millionths.
 namespace cuadra
 
 const HEADER: u64 = 16
 pub const NUMS: u64 = 20
 
-// Estado de cada archivo (columna 0).
+// What became of each file (column 0).
 const OK: u64 = 0
 const NOT_CFDI: u64 = 1
 const OLD_VERSION: u64 = 2
@@ -21,8 +21,8 @@ const BROKEN_XML: u64 = 3
 const BAD_AMOUNT: u64 = 4
 const BAD_ZIP: u64 = 5
 
-/// Hijo directo de `Comprobante` en el que va la lectura. `Emisor` o `Concepto` también existen
-/// dentro de los complementos y de la addenda, y ahí significan otra cosa.
+/// The direct child of `Comprobante` being read. `Emisor` and `Concepto` also exist inside
+/// complements and the addenda, where they mean something else.
 @derive(Copy, Eq)
 enum Section {
     Related
@@ -37,63 +37,63 @@ pub struct Doc {
     status: u64 = OK
     version: str = ""
     uuid: str = ""
-    fecha: str = ""
-    serie: str = ""
+    date: str = ""
+    series: str = ""
     folio: str = ""
-    tipo: str = ""
-    metodo: str = ""
-    forma: str = ""
-    moneda: str = ""
-    emisor: str = ""
-    emisor_nombre: str = ""
-    receptor: str = ""
-    receptor_nombre: str = ""
-    uso: str = ""
+    cfdi_type: str = ""
+    method: str = ""
+    form: str = ""
+    currency: str = ""
+    issuer: str = ""
+    issuer_name: str = ""
+    receiver: str = ""
+    receiver_name: str = ""
+    cfdi_use: str = ""
     subtotal: i64 = 0
-    descuento: i64 = 0
+    discount: i64 = 0
     total: i64 = 0
-    cambio: i64 = 0
-    iva: i64 = 0
+    rate: i64 = 0
+    vat: i64 = 0
     ieps: i64 = 0
-    otros: i64 = 0
-    ret_isr: i64 = 0
-    ret_iva: i64 = 0
-    ret_ieps: i64 = 0
-    locales: i64 = 0
-    ret_locales: i64 = 0
-    cargos: i64 = 0
-    conceptos: i64 = 0
-    desc_conceptos: i64 = 0
-    n_conceptos: u64 = 0
-    pagado: i64 = 0
-    pago_iva: i64 = 0
-    pago_totales: bool = false
-    /// Conceptos que son combustible para vehículos.
-    n_combustible: u64 = 0
-    /// Lo que liquida cada complemento de pago, un documento tras otro:
-    /// "UUID,importe,forma,pesos del pago,fecha,IVA,IVA retenido;". El importe va en la moneda de la
-    /// factura y los impuestos en pesos, todo en millonésimas. Sin desglose, los impuestos van vacíos.
-    liquida: str = ""
-    /// Las facturas a las que se refiere este CFDI: "UUID;UUID;".
-    relacionados: str = ""
-    // El `Pago` que se está leyendo.
-    pago_forma: str = ""
-    pago_fecha: str = ""
-    pago_monto: i64 = 0
-    pago_pesos: i64 = 0
-    pago_cambio: i64 = 1_000_000
-    // Y su `DoctoRelacionado`, que se escribe hasta que cierra porque sus impuestos vienen adentro.
-    docto_abierto: bool = false
-    docto_uuid: str = ""
-    docto_importe: i64 = 0
-    docto_equivale: f64 = 1.0
-    docto_iva: i64 = 0
-    docto_retenido: i64 = 0
-    docto_desglosa: bool = false
-    bad: bool = false
+    other_taxes: i64 = 0
+    held_isr: i64 = 0
+    held_vat: i64 = 0
+    held_ieps: i64 = 0
+    local: i64 = 0
+    held_local: i64 = 0
+    charges: i64 = 0
+    items: i64 = 0
+    item_discounts: i64 = 0
+    item_count: u64 = 0
+    paid: i64 = 0
+    paid_vat: i64 = 0
+    has_totals: bool = false
+    /// Line items that are vehicle fuel.
+    fuel_items: u64 = 0
+    /// What a payment complement settles, one invoice after another:
+    /// "UUID,amount,form,payment in pesos,date,VAT,withheld VAT;". The amount is in the invoice's
+    /// currency and the taxes in pesos, all in millionths. Taxes are empty when they aren't itemized.
+    settles: str = ""
+    /// The invoices this CFDI refers to: "UUID;UUID;".
+    related: str = ""
+    // The `Pago` being read.
+    payment_form: str = ""
+    payment_date: str = ""
+    payment_amount: i64 = 0
+    payment_pesos: i64 = 0
+    payment_rate: i64 = 1_000_000
+    // And its `DoctoRelacionado`, written once it closes because its taxes come inside.
+    is_settling: bool = false
+    settling_uuid: str = ""
+    settling_amount: i64 = 0
+    settling_equivalence: f64 = 1.0
+    settling_vat: i64 = 0
+    settling_held: i64 = 0
+    is_itemized: bool = false
+    has_bad_amount: bool = false
 }
 
-/// "1234.5" a 1_234_500_000. Más de 11 enteros o algo que no sea número da `.None`.
+/// "1234.5" to 1_234_500_000. `.None` when it isn't a number or has more than 11 integer digits.
 pub fn micros(b: [u8]) -> Option<i64> {
     let n: i64 = 0
     let whole: u64 = 0
@@ -131,11 +131,11 @@ pub fn micros(b: [u8]) -> Option<i64> {
 
 fn Doc.amount(mut d: Doc, b: [u8]) -> i64 {
     if micros(b) is .Some(n) { return n }
-    d.bad = true
+    d.has_bad_amount = true
     0
 }
 
-/// Texto con entidades resueltas, sin espacios a los lados y de a lo más `max` bytes.
+/// Text with its entities resolved, trimmed, and at most `max` bytes long.
 fn text(raw: [u8], max: u64) -> str {
     let s = xml.decode(raw)
     let t = s.trim()
@@ -152,51 +152,66 @@ fn upper(s: str) -> str {
 
 fn head(mut d: Doc, name: [u8], v: [u8]) {
     if name == b"Version" { d.version = text(v, 8) }
-    else if name == b"Serie" { d.serie = text(v, 100) }
+    else if name == b"Serie" { d.series = text(v, 100) }
     else if name == b"Folio" { d.folio = text(v, 160) }
-    else if name == b"Fecha" { d.fecha = text(v, 32) }
-    else if name == b"TipoDeComprobante" { d.tipo = text(v, 8) }
-    else if name == b"MetodoPago" { d.metodo = text(v, 8) }
-    else if name == b"FormaPago" { d.forma = text(v, 8) }
-    else if name == b"Moneda" { d.moneda = text(v, 8) }
+    else if name == b"Fecha" { d.date = text(v, 32) }
+    else if name == b"TipoDeComprobante" { d.cfdi_type = text(v, 8) }
+    else if name == b"MetodoPago" { d.method = text(v, 8) }
+    else if name == b"FormaPago" { d.form = text(v, 8) }
+    else if name == b"Moneda" { d.currency = text(v, 8) }
     else if name == b"SubTotal" { d.subtotal = d.amount(v) }
-    else if name == b"Descuento" { d.descuento = d.amount(v) }
+    else if name == b"Descuento" { d.discount = d.amount(v) }
     else if name == b"Total" { d.total = d.amount(v) }
-    else if name == b"TipoCambio" { d.cambio = d.amount(v) }
+    else if name == b"TipoCambio" { d.rate = d.amount(v) }
 }
 
 fn party(mut d: Doc, tag: [u8], name: [u8], v: [u8]) {
     if tag == b"Emisor" {
-        if name == b"Rfc" { d.emisor = text(v, 40) }
-        else if name == b"Nombre" { d.emisor_nombre = text(v, 1200) }
+        if name == b"Rfc" { d.issuer = text(v, 40) }
+        else if name == b"Nombre" { d.issuer_name = text(v, 1200) }
     } else if tag == b"Receptor" {
-        if name == b"Rfc" { d.receptor = text(v, 40) }
-        else if name == b"Nombre" { d.receptor_nombre = text(v, 1200) }
-        else if name == b"UsoCFDI" { d.uso = text(v, 8) }
+        if name == b"Rfc" { d.receiver = text(v, 40) }
+        else if name == b"Nombre" { d.receiver_name = text(v, 1200) }
+        else if name == b"UsoCFDI" { d.cfdi_use = text(v, 8) }
     }
 }
 
-/// Claves del SAT de turbosina, diésel, combustible marítimo y gasolinas.
+/// SAT product keys for jet fuel, diesel, marine fuel and gasoline.
 fn is_fuel(key: [u8]) -> bool {
     key == b"15101504" || key == b"15101505" || key == b"15101509" || key == b"15101514" || key == b"15101515"
 }
 
 fn item(mut d: Doc, name: [u8], v: [u8]) {
-    if name == b"ClaveProdServ" && is_fuel(v) { d.n_combustible += 1 }
-    if name == b"Importe" { d.conceptos = d.conceptos.saturating_add(d.amount(v)) }
-    else if name == b"Descuento" { d.desc_conceptos = d.desc_conceptos.saturating_add(d.amount(v)) }
+    if name == b"ClaveProdServ" && is_fuel(v) { d.fuel_items += 1 }
+    if name == b"Importe" { d.items = d.items.saturating_add(d.amount(v)) }
+    else if name == b"Descuento" { d.item_discounts = d.item_discounts.saturating_add(d.amount(v)) }
 }
 
-/// Traslado o retención del comprobante: 001 es ISR, 002 IVA y 003 IEPS.
-fn tax(mut d: Doc, tag: [u8], kind: [u8], n: i64) {
+@derive(Copy, Eq)
+enum TaxKind {
+    Isr
+    Vat
+    Ieps
+    Unknown
+}
+
+fn tax_kind(code: [u8]) -> TaxKind {
+    if code == b"001" { TaxKind.Isr }
+    else if code == b"002" { TaxKind.Vat }
+    else if code == b"003" { TaxKind.Ieps }
+    else { TaxKind.Unknown }
+}
+
+/// A tax of the invoice, transferred or withheld.
+fn tax(mut d: Doc, tag: [u8], kind: TaxKind, n: i64) {
     if tag == b"Traslado" {
-        if kind == b"002" { d.iva = d.iva.saturating_add(n) }
-        else if kind == b"003" { d.ieps = d.ieps.saturating_add(n) }
-        else { d.otros = d.otros.saturating_add(n) }
+        if kind == TaxKind.Vat { d.vat = d.vat.saturating_add(n) }
+        else if kind == TaxKind.Ieps { d.ieps = d.ieps.saturating_add(n) }
+        else { d.other_taxes = d.other_taxes.saturating_add(n) }
     } else if tag == b"Retencion" {
-        if kind == b"001" { d.ret_isr = d.ret_isr.saturating_add(n) }
-        else if kind == b"002" { d.ret_iva = d.ret_iva.saturating_add(n) }
-        else { d.ret_ieps = d.ret_ieps.saturating_add(n) }
+        if kind == TaxKind.Isr { d.held_isr = d.held_isr.saturating_add(n) }
+        else if kind == TaxKind.Vat { d.held_vat = d.held_vat.saturating_add(n) }
+        else { d.held_ieps = d.held_ieps.saturating_add(n) }
     }
 }
 
@@ -204,18 +219,18 @@ fn extra(mut d: Doc, tag: [u8], name: [u8], v: [u8]) {
     if tag == b"TimbreFiscalDigital" {
         if name == b"UUID" { d.uuid = upper(text(v, 64)) }
     } else if tag == b"ImpuestosLocales" {
-        if name == b"TotaldeTraslados" { d.locales = d.locales.saturating_add(d.amount(v)) }
-        else if name == b"TotaldeRetenciones" { d.ret_locales = d.ret_locales.saturating_add(d.amount(v)) }
+        if name == b"TotaldeTraslados" { d.local = d.local.saturating_add(d.amount(v)) }
+        else if name == b"TotaldeRetenciones" { d.held_local = d.held_local.saturating_add(d.amount(v)) }
     } else if tag == b"Aerolineas" {
-        if name == b"TUA" { d.cargos = d.cargos.saturating_add(d.amount(v)) }
+        if name == b"TUA" { d.charges = d.charges.saturating_add(d.amount(v)) }
     } else if tag == b"OtrosCargos" {
-        if name == b"TotalCargos" { d.cargos = d.cargos.saturating_add(d.amount(v)) }
+        if name == b"TotalCargos" { d.charges = d.charges.saturating_add(d.amount(v)) }
     } else if tag == b"Totales" {
         if name == b"MontoTotalPagos" {
-            d.pagado = d.amount(v)
-            d.pago_totales = true
+            d.paid = d.amount(v)
+            d.has_totals = true
         } else if name == b"TotalTrasladosImpuestoIVA16" || name == b"TotalTrasladosImpuestoIVA8" {
-            d.pago_iva = d.pago_iva.saturating_add(d.amount(v))
+            d.paid_vat = d.paid_vat.saturating_add(d.amount(v))
         }
     }
 }
@@ -224,39 +239,176 @@ fn whole(x: f64) -> i64 {
     if x.abs() < 1_000_000_000_000_000_000.0 { x.round().to_i64() } else { 0 }
 }
 
-/// `EquivalenciaDR` trae hasta 10 decimales: aquí no alcanzan las millonésimas.
+/// `EquivalenciaDR` has up to 10 decimals: millionths aren't enough.
 fn ratio(b: [u8]) -> Option<f64> {
     let .Some(n) = micros(b) else { return .None }
     let rough = n.to_f64() / 1_000_000.0
     .Some(std.num.parse_f64(std.text.from_utf8_slice(b) ?? "") ?? rough)
 }
 
-/// Un `Pago`: el complemento 1.0 no trae `Totales`, así que se suma pago por pago en pesos.
-fn payment(mut d: Doc, amount: i64, rate: i64) {
-    let r: i64 = if rate == 0 { 1_000_000 } else { rate }
-    let pesos = amount.to_f64() * r.to_f64() / 1_000_000.0
-    d.pago_monto = amount
-    d.pago_cambio = r
-    d.pago_pesos = whole(pesos)
-    if !d.pago_totales { d.pagado = d.pagado.saturating_add(d.pago_pesos) }
+/// From the invoice's currency to pesos. The equivalence is units of it per unit of the payment's.
+fn Doc.to_pesos(d: Doc, n: i64) -> i64 {
+    let equivalence: f64 = if d.settling_equivalence > 0.0 { d.settling_equivalence } else { 1.0 }
+    whole(n.to_f64() / equivalence * d.payment_rate.to_f64() / 1_000_000.0)
 }
 
-/// De la moneda de la factura a pesos: `equivale` son unidades de esa moneda por una de la del pago.
-fn Doc.docto_pesos(d: Doc, n: i64) -> i64 {
-    let eq: f64 = if d.docto_equivale > 0.0 { d.docto_equivale } else { 1.0 }
-    whole(n.to_f64() / eq * d.pago_cambio.to_f64() / 1_000_000.0)
-}
-
-/// Termina un `DoctoRelacionado`: una factura liquidada por el `Pago` actual.
+/// Finishes a `DoctoRelacionado`: an invoice settled by the current `Pago`.
 fn Doc.settle(mut d: Doc) {
-    d.docto_abierto = false
-    d.liquida.push("${d.docto_uuid},${d.docto_importe},${d.pago_forma},${d.pago_pesos},${d.pago_fecha},")
-    if d.docto_desglosa {
-        let iva = d.docto_pesos(d.docto_iva)
-        let retenido = d.docto_pesos(d.docto_retenido)
-        d.liquida.push("$iva,$retenido;")
+    d.is_settling = false
+    d.settles.push("${d.settling_uuid},${d.settling_amount},${d.payment_form},${d.payment_pesos},${d.payment_date},")
+    if d.is_itemized {
+        let vat = d.to_pesos(d.settling_vat)
+        let held = d.to_pesos(d.settling_held)
+        d.settles.push("$vat,$held;")
     } else {
-        d.liquida.push(",;")
+        d.settles.push(",;")
+    }
+}
+
+/// What an opening tag means, given where it is.
+@derive(Copy, Eq)
+enum Node {
+    Root
+    Party
+    Item
+    Tax
+    Payment
+    Settled
+    SettledTax
+    Related
+    Extra
+    Ignored
+}
+
+/// Where the reader is within the file.
+struct Place {
+    depth: u64 = 0
+    section: Section = .Other
+    in_payment: bool = false
+}
+
+fn section_of(tag: [u8]) -> Section {
+    if tag == b"Emisor" || tag == b"Receptor" { Section.Head }
+    else if tag == b"Conceptos" { Section.Items }
+    else if tag == b"Impuestos" { Section.Taxes }
+    else if tag == b"Complemento" { Section.Extra }
+    else if tag == b"CfdiRelacionados" { Section.Related }
+    else { Section.Other }
+}
+
+fn Place.enter(mut p: Place, tag: [u8], is_settling: bool) -> Node {
+    p.depth += 1
+    if p.depth == 1 { return .Root }
+    if p.depth == 2 { p.section = section_of(tag) }
+    if p.depth <= 4 { p.in_payment = p.section == Section.Extra && p.depth == 4 && tag == b"Pago" }
+    if p.section == Section.Head { return if p.depth == 2 { Node.Party } else { Node.Ignored } }
+    if p.section == Section.Items { return if p.depth == 3 && tag == b"Concepto" { Node.Item } else { Node.Ignored } }
+    if p.section == Section.Taxes { return if p.depth == 4 { Node.Tax } else { Node.Ignored } }
+    if p.section == Section.Related { return if p.depth == 3 && tag == b"CfdiRelacionado" { Node.Related } else { Node.Ignored } }
+    if p.section != Section.Extra { return .Ignored }
+    if p.depth <= 4 { return if p.in_payment { Node.Payment } else { Node.Extra } }
+    if p.in_payment && p.depth == 5 && tag == b"DoctoRelacionado" { return .Settled }
+    if is_settling && (tag == b"TrasladoDR" || tag == b"RetencionDR") { return .SettledTax }
+    .Ignored
+}
+
+fn Place.leave(mut p: Place, mut d: Doc) {
+    p.depth -= 1
+    if p.depth == 1 { p.section = .Other }
+    if p.depth == 4 && d.is_settling { d.settle() }
+}
+
+/// What a tag's attributes say, when it takes more than one of them to make sense.
+struct Values {
+    tax: TaxKind = .Unknown
+    amount: i64 = 0
+    form: str = ""
+    date: str = ""
+    rate: i64 = 0
+    uuid: str = ""
+    share: Option<i64> = .None
+    equivalence: f64 = 1.0
+    is_untaxed: bool = false
+}
+
+fn attribute(mut d: Doc, mut found: Values, node: Node, tag: [u8], name: [u8], v: [u8]) {
+    match node {
+        .Root => head(mut d, name, v)
+        .Party => party(mut d, tag, name, v)
+        .Item => item(mut d, name, v)
+        .Extra => extra(mut d, tag, name, v)
+        .Related => { if name == b"UUID" { d.related.push("${upper(text(v, 64))};") } }
+        .Tax => {
+            if name == b"Impuesto" { found.tax = tax_kind(v) }
+            else if name == b"Importe" { found.amount = d.amount(v) }
+        }
+        .SettledTax => {
+            if name == b"ImpuestoDR" { found.tax = tax_kind(v) }
+            else if name == b"ImporteDR" { found.amount = d.amount(v) }
+        }
+        .Payment => {
+            if name == b"Monto" { found.amount = d.amount(v) }
+            else if name == b"TipoCambioP" { found.rate = d.amount(v) }
+            else if name == b"FormaDePagoP" { found.form = text(v, 8) }
+            else if name == b"FechaPago" { found.date = text(v, 10) }
+        }
+        .Settled => {
+            if name == b"IdDocumento" { found.uuid = upper(text(v, 64)) }
+            else if name == b"ImpPagado" { found.share = .Some(d.amount(v)) }
+            else if name == b"ObjetoImpDR" { found.is_untaxed = v == b"01" }
+            else if name == b"EquivalenciaDR" {
+                if ratio(v) is .Some(x) { found.equivalence = x } else { d.has_bad_amount = true }
+            }
+        }
+        .Ignored => {}
+    }
+}
+
+/// A `Pago`. Version 1.0 of the complement has no `Totales`: its payments are added up, in pesos.
+fn payment(mut d: Doc, found: Values) {
+    d.payment_form = found.form.clone()
+    d.payment_date = found.date.clone()
+    d.payment_amount = found.amount
+    d.payment_rate = if found.rate == 0 { 1_000_000 } else { found.rate }
+    d.payment_pesos = whole(found.amount.to_f64() * d.payment_rate.to_f64() / 1_000_000.0)
+    if !d.has_totals { d.paid = d.paid.saturating_add(d.payment_pesos) }
+}
+
+/// A `DoctoRelacionado`: one of the invoices the current `Pago` settles.
+fn settled(mut d: Doc, found: Values) {
+    d.is_settling = true
+    d.settling_uuid = found.uuid.clone()
+    // Without `ImpPagado`, the whole payment belongs to this invoice.
+    d.settling_amount = found.share.unwrap_or(d.payment_amount)
+    d.settling_equivalence = found.equivalence
+    d.settling_vat = 0
+    d.settling_held = 0
+    d.is_itemized = found.is_untaxed
+}
+
+/// `TrasladoDR` or `RetencionDR`: a tax of the invoice being settled.
+fn settled_tax(mut d: Doc, tag: [u8], found: Values) {
+    d.is_itemized = true
+    if found.tax != TaxKind.Vat { return }
+    if tag == b"TrasladoDR" { d.settling_vat = d.settling_vat.saturating_add(found.amount) }
+    else { d.settling_held = d.settling_held.saturating_add(found.amount) }
+}
+
+/// Reads the attributes of an opening tag.
+fn open_tag(mut d: Doc, node: Node, token: xml.Token, buf: [u8]) {
+    let tag = token.local(buf)
+    let found = Values {}
+    let attrs = token.attrs(buf)
+    while attrs.next(buf) is .Some(a) {
+        attribute(mut d, mut found, node, tag, buf[a.local_start..a.name_end], buf[a.value_start..a.value_end])
+    }
+    match node {
+        .Item => d.item_count += 1
+        .Tax => tax(mut d, tag, found.tax, found.amount)
+        .Payment => payment(mut d, found)
+        .Settled => settled(mut d, found)
+        .SettledTax => settled_tax(mut d, tag, found)
+        _ => {}
     }
 }
 
@@ -265,131 +417,42 @@ pub fn read(src: [u8]) -> Doc fails { xml.Error } {
     let s = xml.Scanner.new()
     s.push(src)
     s.finish()
-    // Dónde está el nombre de cada etiqueta abierta, para exigir que cierre la misma.
+    // Where the name of each open tag is, to require that the same one closes it.
     let open: Vec<(u64, u64)> = []
-    let depth: u64 = 0
+    let place = Place {}
     let roots: u64 = 0
-    let section = Section.Other
-    let in_payment = false
     loop {
         match s.next()? {
             .Token { token } => {
+                let buf = s.buffer()
                 if token.kind is .EndTag {
                     let (from, to) = open.pop() catch { _ => (0u64, 0u64) }
-                    let buf = s.buffer()
-                    if depth == 0 || buf[from..to] != buf[token.name_start..token.name_end] {
+                    if place.depth == 0 || buf[from..to] != buf[token.name_start..token.name_end] {
                         return failed(BROKEN_XML)
                     }
-                    depth -= 1
-                    if depth == 1 { section = .Other }
-                    if depth == 4 && d.docto_abierto { d.settle() }
+                    place.leave(mut d)
                 } else if token.kind is .StartTag | .EmptyTag {
-                    let buf = s.buffer()
-                    let tag = token.local(buf)
-                    depth += 1
-                    if depth == 1 {
+                    let node = place.enter(token.local(buf), d.is_settling)
+                    if node == Node.Root {
                         roots += 1
-                        if tag != b"Comprobante" {
-                            d.status = NOT_CFDI
-                            return d
-                        }
-                    } else if depth == 2 {
-                        section = if tag == b"Emisor" || tag == b"Receptor" { Section.Head }
-                            else if tag == b"Conceptos" { Section.Items }
-                            else if tag == b"Impuestos" { Section.Taxes }
-                            else if tag == b"Complemento" { Section.Extra }
-                            else if tag == b"CfdiRelacionados" { Section.Related }
-                            else { Section.Other }
+                        if token.local(buf) != b"Comprobante" { return failed(NOT_CFDI) }
                     }
-                    let is_item = section == Section.Items && depth == 3 && tag == b"Concepto"
-                    if is_item { d.n_conceptos += 1 }
-                    let is_tax = section == Section.Taxes && depth == 4
-                    let is_payment = section == Section.Extra && depth == 4 && tag == b"Pago"
-                    if depth <= 4 { in_payment = is_payment }
-                    let is_settled = in_payment && depth == 5 && tag == b"DoctoRelacionado"
-                    if is_payment {
-                        d.pago_forma = ""
-                        d.pago_fecha = ""
-                    }
-                    // Los impuestos del documento: `TrasladoDR` y `RetencionDR`.
-                    let is_share = d.docto_abierto && depth > 5 && (tag == b"TrasladoDR" || tag == b"RetencionDR")
-                    let is_related = section == Section.Related && depth == 3 && tag == b"CfdiRelacionado"
-                    if depth == 1 || is_item || is_tax || section == Section.Head && depth == 2 || section == Section.Extra && depth <= 4 || is_settled || is_share || is_related {
-                        let kind: [u8] = buf[0..0]
-                        let sum: i64 = 0
-                        let rate: i64 = 0
-                        let uuid = ""
-                        let share: Option<i64> = .None
-                        let equals: f64 = 1.0
-                        let untaxed = false
-                        let attrs = token.attrs(buf)
-                        while attrs.next(buf) is .Some(a) {
-                            let name = buf[a.local_start..a.name_end]
-                            let v = buf[a.value_start..a.value_end]
-                            if depth == 1 { head(mut d, name, v) }
-                            else if section == Section.Head { party(mut d, tag, name, v) }
-                            else if is_item { item(mut d, name, v) }
-                            else if is_tax {
-                                if name == b"Impuesto" { kind = v }
-                                else if name == b"Importe" { sum = d.amount(v) }
-                            } else if is_payment {
-                                if name == b"Monto" { sum = d.amount(v) }
-                                else if name == b"TipoCambioP" { rate = d.amount(v) }
-                                else if name == b"FormaDePagoP" { d.pago_forma = text(v, 8) }
-                                else if name == b"FechaPago" { d.pago_fecha = text(v, 10) }
-                            } else if is_settled {
-                                if name == b"IdDocumento" { uuid = upper(text(v, 64)) }
-                                else if name == b"ImpPagado" { share = .Some(d.amount(v)) }
-                                else if name == b"EquivalenciaDR" {
-                                    if ratio(v) is .Some(x) { equals = x } else { d.bad = true }
-                                }
-                                else if name == b"ObjetoImpDR" { untaxed = v == b"01" }
-                            } else if is_share {
-                                if name == b"ImpuestoDR" { kind = v }
-                                else if name == b"ImporteDR" { sum = d.amount(v) }
-                            } else if is_related {
-                                if name == b"UUID" { d.relacionados.push("${upper(text(v, 64))};") }
-                            } else { extra(mut d, tag, name, v) }
-                        }
-                        if is_tax { tax(mut d, tag, kind, sum) }
-                        else if is_payment { payment(mut d, sum, rate) }
-                        else if is_settled {
-                            d.docto_abierto = true
-                            d.docto_uuid = move uuid
-                            // Sin `ImpPagado`, el pago completo es de esta factura.
-                            d.docto_importe = share.unwrap_or(d.pago_monto)
-                            d.docto_equivale = equals
-                            d.docto_iva = 0
-                            d.docto_retenido = 0
-                            d.docto_desglosa = untaxed
-                        } else if is_share {
-                            d.docto_desglosa = true
-                            if kind == b"002" {
-                                if tag == b"TrasladoDR" { d.docto_iva = d.docto_iva.saturating_add(sum) }
-                                else { d.docto_retenido = d.docto_retenido.saturating_add(sum) }
-                            }
-                        }
-                    }
-                    if token.kind is .EmptyTag {
-                        depth -= 1
-                        if depth == 1 { section = .Other }
-                        if depth == 4 && d.docto_abierto { d.settle() }
-                    } else {
-                        open.push((token.name_start, token.name_end))
-                    }
+                    if node != Node.Ignored { open_tag(mut d, node, token, buf) }
+                    if token.kind is .EmptyTag { place.leave(mut d) }
+                    else { open.push((token.name_start, token.name_end)) }
                 }
             }
             .NeedMore | .Eof => break
         }
     }
-    if depth != 0 || roots != 1 { return failed(BROKEN_XML) }
+    if place.depth != 0 || roots != 1 { return failed(BROKEN_XML) }
     d.status = if d.version != "4.0" && d.version != "3.3" { OLD_VERSION }
-        else if d.bad { BAD_AMOUNT }
+        else if d.has_bad_amount { BAD_AMOUNT }
         else { OK }
     d
 }
 
-/// Agrega un campo. US y RS no pueden venir en un XML bien formado, pero por si acaso.
+/// Adds a field. Well-formed XML can't contain US or RS, but just in case.
 fn field(mut out: std.bytes.Bytes, s: str, last: bool) {
     let b: [u8] = s
     for c in b { out.push_byte(if c == 0x1e || c == 0x1f { ' ' } else { c }) }
@@ -399,41 +462,41 @@ fn field(mut out: std.bytes.Bytes, s: str, last: bool) {
 fn Doc.write(d: Doc, mut strings: std.bytes.Bytes, mut nums: [f64], row: u64) {
     field(mut strings, d.version, false)
     field(mut strings, d.uuid, false)
-    field(mut strings, d.fecha, false)
-    field(mut strings, d.serie, false)
+    field(mut strings, d.date, false)
+    field(mut strings, d.series, false)
     field(mut strings, d.folio, false)
-    field(mut strings, d.tipo, false)
-    field(mut strings, d.metodo, false)
-    field(mut strings, d.forma, false)
-    field(mut strings, d.moneda, false)
-    field(mut strings, d.emisor, false)
-    field(mut strings, d.emisor_nombre, false)
-    field(mut strings, d.receptor, false)
-    field(mut strings, d.receptor_nombre, false)
-    field(mut strings, d.uso, false)
-    field(mut strings, d.liquida, false)
-    field(mut strings, d.relacionados, true)
+    field(mut strings, d.cfdi_type, false)
+    field(mut strings, d.method, false)
+    field(mut strings, d.form, false)
+    field(mut strings, d.currency, false)
+    field(mut strings, d.issuer, false)
+    field(mut strings, d.issuer_name, false)
+    field(mut strings, d.receiver, false)
+    field(mut strings, d.receiver_name, false)
+    field(mut strings, d.cfdi_use, false)
+    field(mut strings, d.settles, false)
+    field(mut strings, d.related, true)
     let at = row * NUMS
     nums[at] = d.status.to_f64()
     nums[at + 1] = d.subtotal.to_f64()
-    nums[at + 2] = d.descuento.to_f64()
+    nums[at + 2] = d.discount.to_f64()
     nums[at + 3] = d.total.to_f64()
-    nums[at + 4] = d.cambio.to_f64()
-    nums[at + 5] = d.iva.to_f64()
+    nums[at + 4] = d.rate.to_f64()
+    nums[at + 5] = d.vat.to_f64()
     nums[at + 6] = d.ieps.to_f64()
-    nums[at + 7] = d.otros.to_f64()
-    nums[at + 8] = d.ret_isr.to_f64()
-    nums[at + 9] = d.ret_iva.to_f64()
-    nums[at + 10] = d.ret_ieps.to_f64()
-    nums[at + 11] = d.locales.to_f64()
-    nums[at + 12] = d.ret_locales.to_f64()
-    nums[at + 13] = d.cargos.to_f64()
-    nums[at + 14] = d.conceptos.to_f64()
-    nums[at + 15] = d.desc_conceptos.to_f64()
-    nums[at + 16] = d.n_conceptos.to_f64()
-    nums[at + 17] = d.pagado.to_f64()
-    nums[at + 18] = d.pago_iva.to_f64()
-    nums[at + 19] = d.n_combustible.to_f64()
+    nums[at + 7] = d.other_taxes.to_f64()
+    nums[at + 8] = d.held_isr.to_f64()
+    nums[at + 9] = d.held_vat.to_f64()
+    nums[at + 10] = d.held_ieps.to_f64()
+    nums[at + 11] = d.local.to_f64()
+    nums[at + 12] = d.held_local.to_f64()
+    nums[at + 13] = d.charges.to_f64()
+    nums[at + 14] = d.items.to_f64()
+    nums[at + 15] = d.item_discounts.to_f64()
+    nums[at + 16] = d.item_count.to_f64()
+    nums[at + 17] = d.paid.to_f64()
+    nums[at + 18] = d.paid_vat.to_f64()
+    nums[at + 19] = d.fuel_items.to_f64()
 }
 
 fn u32_at(data: [u8], i: u64) -> u64 {
@@ -460,7 +523,7 @@ fn entry(stored: [u8], method: u64, crc: u64, size: u64, mut scratch: std.compre
     read_or_broken(plain)
 }
 
-/// Regresa cuántos archivos leyó. `strings` recibe los textos.
+/// Returns how many files it read. `strings` receives the texts.
 pub fn batch(data: [u8], mut strings: std.bytes.Bytes, mut nums: [f64]) -> u64 {
     let scratch = std.compress.deflate.InflateScratch.new()
     let plain: Vec<u8> = []
@@ -480,8 +543,8 @@ pub fn batch(data: [u8], mut strings: std.bytes.Bytes, mut nums: [f64]) -> u64 {
 
 // ── Exports ───────────────────────────────────────────────────────────────────────────────────
 
-/// `out` recibe [archivos leídos, bytes de texto]. Si los textos no caben en `strings`, no se
-/// escriben, y quien llama compara `out[1]` con lo que reservó.
+/// `out` receives [files read, bytes of text]. Texts that don't fit in `strings` aren't written:
+/// the caller compares `out[1]` with the room it gave.
 @export("cuadra_read")
 pub fn cuadra_read(data: [u8], mut strings: [u8], mut nums: [f64], mut out: [f64]) {
     let b = std.bytes.Bytes.new()
@@ -493,7 +556,7 @@ pub fn cuadra_read(data: [u8], mut strings: [u8], mut nums: [f64], mut out: [f64
     for i in 0..v.len() { strings[i] = v[i] }
 }
 
-/// Ancla: sin alguien que la llame, el enlazador tiraría `cuadra_read`.
+/// An anchor: with nobody calling `cuadra_read`, the linker would drop it.
 @export("cuadra_root")
 pub fn root(flag: u32) -> u32 {
     if flag == 7 {

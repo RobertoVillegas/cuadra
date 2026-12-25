@@ -4,6 +4,13 @@
 @import url("./tokens.css");
 @import url("./base.css");
 
+:root {
+  --tabs-height: 48px;
+}
+html {
+  /* What is scrolled into view must not end up under the tabs. */
+  scroll-padding-top: var(--tabs-height);
+}
 body {
   min-height: 100dvh;
   font-size: var(--text-sm);
@@ -18,7 +25,6 @@ body {
 .count {
   font-weight: 400;
   color: var(--color-muted);
-  font-variant-numeric: tabular-nums;
 }
 .num {
   text-align: right;
@@ -30,7 +36,7 @@ body {
   text-overflow: ellipsis;
 }
 
-/* Controles */
+/* Controls */
 .btn {
   position: relative;
   min-height: 36px;
@@ -117,7 +123,7 @@ input[type="search"]:focus-visible {
   }
 }
 
-/* Barra */
+/* Top bar */
 .top {
   display: flex;
   flex-wrap: wrap;
@@ -143,14 +149,20 @@ input[type="search"]:focus-visible {
   flex-wrap: wrap;
   gap: var(--space-xs) var(--space-sm);
 }
-.status:empty {
-  display: none;
-}
 .progress {
   display: grid;
-  gap: var(--space-2xs);
-  padding-bottom: var(--space-md);
+  gap: var(--space-xs);
   font-variant-numeric: tabular-nums;
+}
+/* Out of the flow, so the figures don't jump when it comes and goes. */
+.reading {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: var(--z-sticky-nav);
+  padding: var(--space-sm) max(var(--gutter), (100% - var(--container)) / 2 + var(--gutter))
+    calc(var(--space-md) + env(safe-area-inset-bottom));
+  border-top: var(--rule-bar) solid var(--color-ink);
+  background: var(--color-plate);
 }
 progress {
   appearance: none;
@@ -177,7 +189,7 @@ progress::-moz-progress-bar {
   background: var(--color-plate);
 }
 
-/* Inicio */
+/* Welcome */
 .welcome {
   display: grid;
   gap: var(--space-2xl);
@@ -185,17 +197,57 @@ progress::-moz-progress-bar {
 }
 .slot {
   display: grid;
-  align-content: center;
-  justify-items: start;
-  gap: var(--space-lg);
-  min-height: min(52dvh, 30rem);
-  padding: var(--space-xl);
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-xl) var(--space-2xl);
+  padding: var(--space-2xl) var(--space-xl);
   border: var(--rule-bar) dashed var(--color-ink);
   background: var(--color-plate);
+}
+.pitch {
+  display: grid;
+  gap: var(--space-lg);
 }
 .slot h1 {
   max-width: 16ch;
   font-size: clamp(1.9rem, 1.2rem + 2.6vw, 3.4rem);
+}
+/* The buttons and the progress take turns in the same place. */
+.pitch .actions,
+.pitch .progress {
+  align-content: center;
+  min-height: 44px;
+}
+.sources {
+  display: grid;
+  gap: var(--space-md);
+  padding-left: var(--space-xl);
+  border-left: var(--rule-hair) solid var(--color-rule);
+}
+.sources h2 {
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: var(--text-md);
+  letter-spacing: 0;
+}
+.sources ol {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding-left: 1.25em;
+  color: var(--color-ink-2);
+}
+.sources li {
+  padding-left: var(--space-2xs);
+  text-wrap: pretty;
+}
+.sources li::marker {
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.sources strong {
+  font-weight: 600;
+  color: var(--color-ink);
 }
 .slot .btn {
   min-height: 44px;
@@ -247,11 +299,11 @@ progress::-moz-progress-bar {
   font-size: var(--text-md);
 }
 
-/* Filtros */
+/* Filters */
 .desk {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-xl);
+  gap: var(--space-lg);
   padding-block: var(--space-xs) var(--space-3xl);
 }
 .filters {
@@ -310,16 +362,21 @@ progress::-moz-progress-bar {
 .segments input:checked + span .count {
   color: inherit;
 }
+.field:disabled {
+  opacity: 0.55;
+}
+.field:disabled .segments :is(label, input) {
+  cursor: not-allowed;
+}
 .segments input:focus-visible + span {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
-/* El libro */
+/* Ledger tables */
 .ledger {
   width: 100%;
   border-collapse: collapse;
-  border-top: var(--rule-bar) solid var(--color-ink);
   font-variant-numeric: tabular-nums;
 }
 .ledger th,
@@ -332,6 +389,9 @@ progress::-moz-progress-bar {
   padding-left: 0;
   text-align: left;
   font-weight: 500;
+}
+.ledger :is(th, td):last-child {
+  padding-right: 0;
 }
 .ledger thead th {
   font-weight: 500;
@@ -347,16 +407,16 @@ progress::-moz-progress-bar {
   color: var(--color-muted);
 }
 .ledger .verdict {
-  padding-right: 0;
   text-align: right;
 }
-.ledger .off {
-  color: var(--color-accent);
-  font-weight: 500;
+.ledger .reason {
+  display: block;
+  font-weight: 400;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
 }
 .ledger .is-net {
   border-top: var(--rule-bar) solid var(--color-ink);
-  font-size: var(--text-md);
 }
 .ledger .is-net th,
 .ledger .is-net td {
@@ -368,32 +428,42 @@ progress::-moz-progress-bar {
 }
 .notes {
   display: grid;
-  gap: var(--space-2xs);
-  padding-top: var(--space-sm);
-  border-top: var(--rule-hair) solid var(--color-rule);
+  gap: var(--space-xs);
   color: var(--color-ink-2);
 }
+/* A table and, when there's room, its notes beside it. */
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 46rem) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-lg) var(--space-2xl);
+}
+.split .notes {
+  padding-top: var(--space-sm);
+}
 
-/* Riesgos */
+/* Risks */
 .off {
   color: var(--color-accent);
   font-weight: 500;
 }
 .demo {
-  padding: var(--space-sm) var(--space-md);
+  padding: var(--space-xs) var(--space-md);
   background: var(--color-paper-2);
 }
 .verdict-line {
   max-width: none;
-  margin-bottom: var(--space-lg);
-  font-size: clamp(1.44rem, 1rem + 1.6vw, 2.074rem);
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-}
-.verdict-line .off {
   font-family: var(--font-body);
   font-weight: 600;
+  font-size: clamp(1.44rem, 1rem + 1.6vw, 2.074rem);
+  line-height: 1.2;
+}
+.verdict-line .off {
+  font-weight: inherit;
   white-space: nowrap;
+}
+#panel > .verdict-line {
+  padding-block: var(--space-lg) var(--space-md);
 }
 .risks th,
 .risks td {
@@ -404,37 +474,45 @@ progress::-moz-progress-bar {
   white-space: normal;
 }
 .risks .num {
-  padding-left: var(--space-xl);
-}
-.risks .reason {
-  display: block;
-  font-weight: 400;
-  color: var(--color-muted);
+  padding-left: var(--space-lg);
 }
 .risks .group th {
   padding-top: var(--space-lg);
   font-weight: 600;
 }
-.risks .is-clear td {
+.risks .is-clear :is(th, td) {
   color: var(--color-muted);
 }
+.findings {
+  padding-top: var(--space-2xl);
+}
+.findings-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2xs) var(--space-md);
+  padding-bottom: var(--space-xs);
+  border-bottom: var(--rule-bar) solid var(--color-ink);
+}
+.findings-head h3 {
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: var(--text-lg);
+  letter-spacing: 0;
+  /* Clears the tabs with some air. */
+  scroll-margin-top: var(--space-lg);
+  outline: none;
+}
 
-/* IVA */
+/* VAT */
 .vat {
   display: grid;
   gap: var(--space-md);
   padding-top: var(--space-lg);
 }
-.vat .verdict-line {
-  margin-bottom: var(--space-xs);
-}
-.vat .figure {
-  font-family: var(--font-body);
-  font-weight: 600;
-  white-space: nowrap;
-}
-.statement {
-  max-width: 46rem;
+.vat > .link {
+  justify-self: start;
 }
 .statement tr {
   border-top: var(--rule-hair) solid var(--color-rule);
@@ -446,16 +524,13 @@ progress::-moz-progress-bar {
   white-space: normal;
 }
 .statement .sign {
-  display: inline-block;
-  width: 1.5em;
+  width: 1%;
+  padding-right: 0;
   color: var(--color-muted);
-  text-align: left;
 }
-.ledger .reason {
-  display: block;
-  font-weight: 400;
-  font-size: var(--text-sm);
-  color: var(--color-muted);
+.statement .num {
+  width: 1%;
+  padding-left: var(--space-md);
 }
 .statement .is-sum,
 .statement .is-result {
@@ -470,14 +545,11 @@ progress::-moz-progress-bar {
 .statement .is-result {
   font-size: var(--text-lg);
 }
-.months {
-  border-top: 0;
-}
 .months .strong {
   font-weight: 600;
 }
 .link {
-  min-height: 28px;
+  position: relative;
   padding: 0;
   border: 0;
   background: none;
@@ -490,6 +562,12 @@ progress::-moz-progress-bar {
   text-decoration-color: var(--color-muted);
   text-underline-offset: 0.2em;
 }
+/* A finger needs 44px; the text line gives 22. */
+.link::before {
+  content: "";
+  position: absolute;
+  inset: -11px 0;
+}
 .link::first-letter {
   text-transform: uppercase;
 }
@@ -499,15 +577,27 @@ progress::-moz-progress-bar {
   }
 }
 
-/* Pestañas */
+/* Tabs */
 .tabs {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky-nav);
   display: flex;
   gap: var(--space-lg);
+  height: var(--tabs-height);
   overflow-x: auto;
+  scrollbar-width: none;
   border-bottom: var(--rule-bar) solid var(--color-ink);
+  /* Paper covers the shadow at the end that has nothing left to show. */
+  background:
+    linear-gradient(to right, var(--color-paper) 40%, transparent) left / 48px 100% no-repeat local,
+    linear-gradient(to left, var(--color-paper) 40%, transparent) right / 48px 100% no-repeat local,
+    linear-gradient(to right, var(--color-paper-3), transparent) left center / 12px calc(100% - 8px) no-repeat scroll,
+    linear-gradient(to left, var(--color-paper-3), transparent) right center / 12px calc(100% - 8px) no-repeat scroll,
+    var(--color-paper);
 }
 .tabs button {
-  min-height: 44px;
+  flex: none;
   padding: 0;
   border: 0;
   background: none;
@@ -548,10 +638,10 @@ progress::-moz-progress-bar {
   font-weight: 500;
 }
 
-/* Listas largas */
+/* Virtual lists */
 .rows-head {
   position: sticky;
-  top: 0;
+  top: var(--tabs-height);
   z-index: var(--z-sticky);
   background: var(--color-paper);
   border-bottom: var(--rule-hair) solid var(--color-ink);
@@ -594,17 +684,32 @@ progress::-moz-progress-bar {
   overflow: hidden;
   line-height: 1.4;
 }
+.num .sort {
+  flex-direction: row-reverse;
+}
 .sort {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: var(--space-2xs);
-  min-height: 28px;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
   font-weight: inherit;
   cursor: pointer;
+}
+.sort::before {
+  content: "";
+  position: absolute;
+  inset: -11px 0;
+}
+/* iOS zooms into any field with smaller text, tablets included. */
+@media (pointer: coarse) {
+  select,
+  input[type="search"] {
+    font-size: var(--text-md);
+  }
 }
 .sort svg {
   fill: currentColor;
@@ -629,15 +734,37 @@ progress::-moz-progress-bar {
   text-decoration-color: var(--color-rule);
 }
 @media (hover: hover) {
-  .rows-body .row:hover {
-    background: var(--color-accent-soft);
+  .rows-body .row:hover::before {
+    content: "";
+    position: absolute;
+    inset: 0 calc(-1 * var(--space-xs));
+    z-index: -1;
+    background: var(--color-paper-2);
   }
   .pick:hover .clip {
     text-decoration-color: var(--color-accent);
   }
 }
 
-@media (max-width: 80rem) {
+/* Between a tablet and a laptop, tables need the room more than the margins do. */
+@media (60rem < width <= 72rem) {
+  :root {
+    --gutter: 32px;
+  }
+}
+@media (max-width: 72rem) {
+  .split,
+  .slot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .slot {
+    padding-block: var(--space-xl);
+  }
+  .sources {
+    padding: var(--space-lg) 0 0;
+    border-top: var(--rule-hair) solid var(--color-rule);
+    border-left: 0;
+  }
   .totals,
   .totals tbody,
   .totals tfoot,
@@ -738,14 +865,10 @@ progress::-moz-progress-bar {
   }
   .is-partners .is-subtotal,
   .is-partners .is-vat,
-  .is-partners .is-held,
+  .is-partners .is-count,
   .is-invoices .is-subtotal,
-  .is-invoices .is-vat,
-  .is-invoices .is-group {
+  .is-invoices .is-vat {
     display: none;
-  }
-  .is-partners .is-count::after {
-    content: " CFDI";
   }
   .is-partners .is-who {
     grid-row: 1 / 3;
@@ -755,20 +878,33 @@ progress::-moz-progress-bar {
     grid-row: 1;
     font-weight: 500;
   }
-  .is-partners .is-count {
+  .is-partners .is-risk {
     grid-column: 2;
     grid-row: 2;
-    color: var(--color-muted);
     font-size: var(--text-sm);
   }
+  .is-partners .is-risk .off::before {
+    content: "En riesgo ";
+    font-weight: 400;
+  }
+  .is-invoices .rows-body .row {
+    grid-template-columns: auto minmax(0, 1fr) auto !important;
+  }
   .is-invoices .is-who {
-    grid-column: 1;
+    grid-column: 1 / 3;
     grid-row: 1;
   }
   .is-invoices .is-total {
-    grid-column: 2;
+    grid-column: 3;
     grid-row: 1;
+    align-self: start;
     font-weight: 500;
+  }
+  .is-invoices .is-group {
+    grid-column: 2;
+    grid-row: 2;
+    font-size: var(--text-sm);
+    color: var(--color-muted);
   }
   .is-invoices .is-date {
     grid-column: 1;
@@ -777,17 +913,14 @@ progress::-moz-progress-bar {
     color: var(--color-muted);
   }
   .is-invoices .is-folio {
-    grid-column: 2;
+    grid-column: 3;
     grid-row: 2;
     text-align: right;
-  }
-  .is-partners .is-risk {
-    display: none;
   }
   .is-risks .row {
     grid-template-columns: minmax(0, 1fr) auto !important;
   }
-  .is-risks .is-kind {
+  .is-risks .is-who {
     grid-column: 1;
     grid-row: 1;
   }
@@ -796,18 +929,24 @@ progress::-moz-progress-bar {
     grid-row: 1;
     font-weight: 500;
   }
-  .is-risks .is-who {
+  .is-risks .is-kind {
     grid-column: 1 / -1;
     grid-row: 2;
-  }
-  .is-risks .is-who .code {
-    display: none;
   }
   .is-risks .is-detail {
     grid-column: 1 / -1;
     grid-row: 3;
   }
   .is-risks .is-file {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-sm);
+    grid-column: 1 / -1;
+    grid-row: 4;
+    font-size: var(--text-sm);
+    color: var(--color-muted);
+  }
+  .is-risks .is-who .code {
     display: none;
   }
   .is-review .is-who .code {
@@ -828,7 +967,7 @@ progress::-moz-progress-bar {
   }
   .risks tr {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: 4.5rem repeat(2, minmax(0, 1fr));
     gap: var(--space-xs) var(--space-md);
     padding-block: var(--space-md);
   }
@@ -841,6 +980,7 @@ progress::-moz-progress-bar {
   .risks th,
   .risks .num,
   .risks .group th {
+    width: auto;
     padding: 0;
     text-align: left;
   }
@@ -854,11 +994,26 @@ progress::-moz-progress-bar {
   .risks td:empty {
     display: none;
   }
+  .risks td[colspan] {
+    grid-column: 1 / -1;
+  }
   .tabs {
     gap: var(--space-md);
   }
+  .top {
+    column-gap: var(--space-sm);
+  }
+  /* Wordmark and "start over" on top, the two buttons below. */
   .top .actions {
-    width: 100%;
+    display: contents;
+  }
+  .top .btn:not(.btn--quiet) {
+    flex: 1;
+    order: 1;
+    padding-inline: var(--space-xs);
+  }
+  .top .btn--quiet {
+    padding-inline: 0;
   }
   .slot {
     padding: var(--space-lg) var(--space-md);

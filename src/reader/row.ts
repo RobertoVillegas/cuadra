@@ -1,54 +1,7 @@
-/** Lo que sale de leer un archivo. Los importes van en millonésimas de la moneda del CFDI. */
-export type Row = {
-  status: Status;
-  version: string;
-  uuid: string;
-  date: string;
-  series: string;
-  folio: string;
-  type: string;
-  method: string;
-  form: string;
-  currency: string;
-  issuer: string;
-  issuerName: string;
-  receiver: string;
-  receiverName: string;
-  use: string;
-  subtotal: number;
-  discount: number;
-  total: number;
-  rate: number;
-  vat: number;
-  ieps: number;
-  otherTaxes: number;
-  heldIsr: number;
-  heldVat: number;
-  heldIeps: number;
-  local: number;
-  heldLocal: number;
-  charges: number;
-  items: number;
-  itemDiscounts: number;
-  itemCount: number;
-  paid: number;
-  paidVat: number;
-  /** Conceptos que son combustible para vehículos. */
-  fuelItems: number;
-  /**
-   * Lo que liquida cada complemento de pago, factura por factura:
-   * "UUID,importe,forma,pesos del pago,fecha,IVA,IVA retenido;". Los impuestos van vacíos si no los desglosa.
-   */
-  settles: string;
-  /** Las facturas a las que se refiere: "UUID;UUID;". */
-  related: string;
-};
+import { record } from "../record.ts";
 
-export const STATUS = { ok: 0, notCfdi: 1, oldVersion: 2, brokenXml: 3, badAmount: 4, badZip: 5 } as const;
-export type Status = (typeof STATUS)[keyof typeof STATUS];
-
-/** Mismo orden que `Doc.write` en engine/cuadra.blood. */
-const TEXTS = [
+/** Same order as `Doc.write` in engine/cuadra.blood. */
+const TEXT_FIELDS = [
   "version",
   "uuid",
   "date",
@@ -63,10 +16,17 @@ const TEXTS = [
   "receiver",
   "receiverName",
   "use",
+  /**
+   * What a payment complement settles, one invoice after another:
+   * "UUID,amount,form,payment in pesos,date,VAT,withheld VAT;". Taxes are empty when it doesn't itemize them.
+   */
   "settles",
+  /** The invoices this CFDI refers to: "UUID;UUID;". */
   "related",
-] as const satisfies (keyof Row)[];
-const NUMBERS = [
+] as const;
+
+/** Amounts are in millionths of the CFDI's own currency. */
+const NUMBER_FIELDS = [
   "status",
   "subtotal",
   "discount",
@@ -86,36 +46,45 @@ const NUMBERS = [
   "itemCount",
   "paid",
   "paidVat",
+  /** Line items that are vehicle fuel. */
   "fuelItems",
-] as const satisfies (keyof Row)[];
-export const NUMS = NUMBERS.length;
+] as const;
 
-export function emptyRow(status: Status = STATUS.ok): Row {
-  const row: Record<string, string | number> = {};
-  for (const key of TEXTS) row[key] = "";
-  for (const key of NUMBERS) row[key] = 0;
-  row.status = status;
-  return row as Row;
-}
+type TextField = (typeof TEXT_FIELDS)[number];
+type NumberField = (typeof NUMBER_FIELDS)[number];
 
-/** Un lote de filas en la forma en que lo entrega el motor: barato de mover entre hilos. */
-export type Packed = { count: number; texts: string; nums: Float64Array };
+/** What reading one file yields. */
+export type Row = Record<TextField, string> & Record<NumberField, number>;
 
-export function unpack({ count, texts, nums }: Packed): Row[] {
-  const lines = texts.split("\x1e");
-  const rows: Row[] = [];
-  for (let r = 0; r < count; r++) {
-    const fields = lines[r]!.split("\x1f");
-    const row: Record<string, string | number> = {};
-    for (let i = 0; i < TEXTS.length; i++) row[TEXTS[i]!] = fields[i]!;
-    for (let i = 0; i < NUMS; i++) row[NUMBERS[i]!] = nums[r * NUMS + i]!;
-    rows.push(row as Row);
-  }
-  return rows;
-}
+export const NUMBERS_PER_ROW = NUMBER_FIELDS.length;
 
-export function pack(rows: Row[]): Packed {
-  const nums = new Float64Array(rows.length * NUMS);
-  rows.forEach((row, r) => NUMBERS.forEach((key, i) => (nums[r * NUMS + i] = row[key])));
-  return { count: rows.length, texts: rows.map((row) => TEXTS.map((key) => row[key]).join("\x1f") + "\x1e").join(""), nums };
-}
+export const STATUS = { ok: 0, notCfdi: 1, oldVersion: 2, brokenXml: 3, badAmount: 4, badZip: 5 } as const;
+
+export const emptyRow = (status: number = STATUS.ok): Row => ({
+  ...record(TEXT_FIELDS, () => ""),
+  ...record(NUMBER_FIELDS, () => 0),
+  status,
+});
+
+/** A batch of rows the way the engine returns them: cheap to move between threads. */
+export type Packed = { count: number; texts: string; numbers: Float64Array };
+
+// Neither character is allowed in XML, so no field can contain them.
+const FIELD_END = "\u001F";
+const ROW_END = "\u001E";
+
+export const unpack = ({ count, texts, numbers }: Packed): Array<Row> =>
+  texts.split(ROW_END, count).map((line, index) => {
+    const fields = line.split(FIELD_END);
+    const start = index * NUMBERS_PER_ROW;
+    return {
+      ...record(TEXT_FIELDS, (_, i) => fields[i] ?? ""),
+      ...record(NUMBER_FIELDS, (_, i) => numbers[start + i] ?? 0),
+    };
+  });
+
+export const pack = (rows: Array<Row>): Packed => ({
+  count: rows.length,
+  texts: rows.map((row) => TEXT_FIELDS.map((field) => row[field]).join(FIELD_END) + ROW_END).join(""),
+  numbers: Float64Array.from(rows.flatMap((row) => NUMBER_FIELDS.map((field) => row[field]))),
+});

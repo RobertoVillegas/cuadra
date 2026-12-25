@@ -4,7 +4,7 @@
 
 ### [Abrir Cuadra](https://cuadra.robertovillegas.com)
 
-![Dinero en riesgo: facturas canceladas, proveedores en la lista negra, pagos en efectivo y complementos que faltan](docs/captura.png)
+![Dinero en riesgo: facturas canceladas, proveedores en la lista negra, pagos en efectivo y complementos que faltan](docs/risks.png)
 
 Los datos de la captura son inventados. Son los del botón **Ver un ejemplo**.
 
@@ -27,7 +27,7 @@ En las facturas que tú emites, avisa qué complementos de pago faltan.
 
 Con tus facturas emitidas y recibidas estima el IVA de cada mes, y te da **dos cifras**: la que sale si acreditas todo, y la que queda sin lo que está en riesgo.
 
-![IVA de un mes, paso por paso, con y sin las facturas en riesgo](docs/iva.png)
+![IVA de un mes, paso por paso, con y sin las facturas en riesgo](docs/vat.png)
 
 - **Cuenta cuando se paga** (LIVA 1-B): una PUE, en el mes en que se emite; una PPD, en la fecha de pago de su complemento.
 - **Retenciones:** resta lo que te retuvieron, y lo que tú retuviste lo acredita hasta el mes siguiente (LIVA 5, fracción IV, y 5-D).
@@ -43,15 +43,15 @@ Es una estimación para revisar, no para presentar tal cual.
 
 ## Qué entra y qué sale
 
-| Entra                                                 | Sale                                                                              |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------- |
-| ZIP del SAT, uno o varios, incluso uno dentro de otro | **Riesgos:** cada factura con problema, el motivo, la deducción y el IVA en juego |
-| Carpetas y XML sueltos                                | **Proveedores o clientes:** totales por RFC, primero los de más riesgo            |
-| CFDI 3.3 y 4.0, en cualquier moneda                   | **Facturas:** una fila por CFDI, con buscador                                     |
-| Metadatos del SAT, en ZIP o TXT                       | **Totales:** IVA, IEPS, retenciones y notas de crédito                            |
-|                                                       | **IVA por mes:** con y sin lo que está en riesgo                                  |
-|                                                       | **Otros problemas:** lo repetido, lo dañado y lo que no suma                      |
-|                                                       | **Excel** con todo lo anterior                                                    |
+| Entra                                                 | Sale                                                                   |
+| ----------------------------------------------------- | ---------------------------------------------------------------------- |
+| ZIP del SAT, uno o varios, incluso uno dentro de otro | **Riesgos:** cuánto está en juego por motivo, y qué facturas son       |
+| Carpetas y XML sueltos                                | **Proveedores o clientes:** totales por RFC, primero los de más riesgo |
+| CFDI 3.3 y 4.0, en cualquier moneda                   | **Facturas:** una fila por CFDI, con buscador                          |
+| Metadatos del SAT, en ZIP o TXT                       | **Totales:** IVA, IEPS, retenciones y notas de crédito                 |
+|                                                       | **IVA por mes:** con y sin lo que está en riesgo                       |
+|                                                       | **Otros problemas:** lo repetido, lo dañado y lo que no suma           |
+|                                                       | **Excel** con todo lo anterior                                         |
 
 Se filtra por RFC, mes, recibidas o emitidas. No lee PDF ni CFDI 3.2 o anteriores.
 
@@ -80,9 +80,9 @@ No es asesoría fiscal ni sustituye a tu contador.
 
 ## La lista 69-B se actualiza sola
 
-[![Lista 69-B del SAT](https://github.com/RobertoVillegas/cuadra/actions/workflows/lista-69b.yml/badge.svg)](https://github.com/RobertoVillegas/cuadra/actions/workflows/lista-69b.yml)
+[![Lista 69-B del SAT](https://github.com/RobertoVillegas/cuadra/actions/workflows/update-blacklist.yml/badge.svg)](https://github.com/RobertoVillegas/cuadra/actions/workflows/update-blacklist.yml)
 
-Es la relación de contribuyentes que, según el SAT, facturan operaciones simuladas. Todos los días se busca una versión nueva en los [datos abiertos del SAT](https://www.sat.gob.mx/minisitio/DatosAbiertos/contribuyentes_publicados.html). Si cambió, se guarda en `public/listas/69b.txt` y el sitio se publica con ella.
+Es la relación de contribuyentes que, según el SAT, facturan operaciones simuladas. Todos los días se busca una versión nueva en los [datos abiertos del SAT](https://www.sat.gob.mx/minisitio/DatosAbiertos/contribuyentes_publicados.html). Si cambió, se guarda en `public/lists/69b.txt` y el sitio se publica con ella.
 
 Si el archivo viene incompleto, es más viejo o cambió de formato, se queda la lista anterior. La fecha de corte siempre está a la vista, y a los 75 días sin una lista nueva Cuadra lo avisa.
 
@@ -98,18 +98,18 @@ El motor abre el ZIP y lee los XML. Está escrito en [Blood](https://blood-lang.
 
 | 20,000 facturas, `bun run bench`                | Tiempo    |
 | ----------------------------------------------- | --------- |
-| **Motor en Blood:** abrir, leer y clasificar    | **0.5 s** |
-| Respaldo en TypeScript: lo mismo                | 2.7 s     |
-| `fflate` + `fast-xml-parser`: solo abrir y leer | 2.5 s     |
+| **Motor en Blood:** abrir, leer y clasificar    | **0.6 s** |
+| Respaldo en TypeScript: lo mismo                | 2.6 s     |
+| `fflate` + `fast-xml-parser`: solo abrir y leer | 2.7 s     |
 
 ### Desarrollo
 
 ```sh
 mise install && bun install
-bun run dev      # http://127.0.0.1:3220
-bun run verify   # formato, lint, tipos, pruebas, build y navegador
-bun run motor    # prueba y compila el motor en Docker
-bun run lista    # baja la lista 69-B vigente
+bun run dev        # http://127.0.0.1:3220
+bun run verify     # formato, lint, tipos, pruebas, build y navegador
+bun run engine     # prueba y compila el motor en Docker
+bun run blacklist  # baja la lista 69-B vigente
 ```
 
 | Ruta             | Qué es                                                   |

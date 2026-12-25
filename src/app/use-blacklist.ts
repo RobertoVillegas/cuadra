@@ -1,22 +1,29 @@
 import { useEffect, useState } from "react";
-import { BLACKLIST_PATH, parseBlacklist, type Blacklist } from "../data/blacklist.ts";
+import { BLACKLIST_PATH, parseBlacklist } from "../data/blacklist.ts";
+import type { Blacklist } from "../data/blacklist.ts";
 
 export type BlacklistState = Blacklist | "loading" | "failed";
 
-/** La lista 69-B que se publica junto con el sitio. Pedirla no revela nada de tus facturas: siempre se baja completa. */
+async function loadBlacklist(signal: AbortSignal): Promise<Blacklist> {
+  const response = await fetch(BLACKLIST_PATH, { signal });
+  if (!response.ok) {
+    throw new Error(`The 69-B list answered ${response.status}`);
+  }
+  return parseBlacklist(await response.text());
+}
+
+/** The 69-B list published with the site. Asking for it reveals nothing about your invoices: it's always downloaded whole. */
 export function useBlacklist(): BlacklistState {
   const [state, setState] = useState<BlacklistState>("loading");
   useEffect(() => {
-    const abort = new AbortController();
-    fetch(BLACKLIST_PATH, { signal: abort.signal })
-      .then((response) => (response.ok ? response.text() : Promise.reject(new Error(`La lista respondió ${response.status}`))))
-      .then((text) => setState(parseBlacklist(text)))
-      .catch((error: unknown) => {
-        if (abort.signal.aborted) return;
+    const controller = new AbortController();
+    loadBlacklist(controller.signal).then(setState, (error: unknown) => {
+      if (!controller.signal.aborted) {
         console.warn(error);
         setState("failed");
-      });
-    return () => abort.abort();
+      }
+    });
+    return () => controller.abort();
   }, []);
   return state;
 }

@@ -1,191 +1,263 @@
 import { inflateSync } from "fflate";
 import { SaxesParser } from "saxes";
-import { emptyRow, pack, STATUS, type Packed, type Row } from "./row.ts";
-import { LOOSE, type Stored } from "./stored.ts";
+import { micros } from "./amount.ts";
+import { crc32 } from "./crc32.ts";
+import { emptyRow, pack, STATUS } from "./row.ts";
+import type { Packed, Row } from "./row.ts";
+import { METHOD } from "./stored.ts";
+import type { Stored } from "./stored.ts";
 
-// El mismo lector que engine/cuadra.blood, con otra librería de XML. Entra si el WASM falla,
-// y en las pruebas sirve para comprobar que los dos dicen lo mismo.
+// The same reader as engine/cuadra.blood, on top of another XML library. It steps in when the WASM
+// fails, and the tests use it to check that both give the same answer. Change one, change the other.
 
-const CRC = Uint32Array.from({ length: 256 }, (_, n) => {
-  for (let k = 0; k < 8; k++) n = n & 1 ? (n >>> 1) ^ 0xedb88320 : n >>> 1;
-  return n >>> 0;
-});
+type Attributes = Record<string, string | undefined>;
 
-export function crc32(bytes: Uint8Array): number {
-  let c = 0xffffffff;
-  for (let i = 0; i < bytes.length; i++) c = CRC[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
-const AMOUNT = /^-?(?:0*(\d{0,11})(?:\.(\d*))?)$/;
-
-/** "1234.5" a 1234500000. `null` si no es un número o pasa de 11 enteros. */
-export function micros(text: string): number | null {
-  const m = AMOUNT.exec(text);
-  if (!m || !/\d/.test(text)) return null;
-  const n = Number(m[1] || "0") * 1e6 + Number((m[2] ?? "").slice(0, 6).padEnd(6, "0"));
-  return text.startsWith("-") && n ? -n : n;
-}
-
-const HEAD: Record<string, "version" | "series" | "folio" | "date" | "type" | "method" | "form" | "currency"> = {
-  Version: "version",
-  Serie: "series",
-  Folio: "folio",
-  Fecha: "date",
-  TipoDeComprobante: "type",
-  MetodoPago: "method",
-  FormaPago: "form",
-  Moneda: "currency",
-};
-const HEAD_AMOUNTS: Record<string, "subtotal" | "discount" | "total" | "rate"> = {
-  SubTotal: "subtotal",
-  Descuento: "discount",
-  Total: "total",
-  TipoCambio: "rate",
-};
-/** Turbosina, diésel, combustible marítimo y gasolinas. */
-const FUEL = new Set(["15101504", "15101505", "15101509", "15101514", "15101515"]);
 const SECTIONS = new Set(["CfdiRelacionados", "Emisor", "Receptor", "Conceptos", "Impuestos", "Complemento"]);
+const SUPPORTED_VERSIONS = new Set(["3.3", "4.0"]);
+/** SAT product keys for jet fuel, diesel, marine fuel and gasoline. */
+const FUEL_KEYS = new Set(["15101504", "15101505", "15101509", "15101514", "15101515"]);
+const TAX = { isr: "001", vat: "002", ieps: "003" };
+const NOT_TAXED = "01";
 
-class Stop extends Error {}
+const localName = (name: string): string => name.slice(name.indexOf(":") + 1);
+const uppercase = (text: string | undefined): string => text?.trim().toUpperCase() ?? "";
+const toInteger = (value: number): number => (Math.abs(value) < 1e18 ? Math.round(value) : 0);
 
-const whole = (x: number): number => (Math.abs(x) < 1e18 ? Math.round(x) : 0);
+type Payment = { form: string; date: string; amount: number; pesos: number; rate: number };
+/** An invoice settled by the current payment. `equivalence`: units of its currency per unit of the payment's. */
+type Settling = { uuid: string; amount: number; equivalence: number; vat: number; held: number; itemized: boolean };
 
-export function readXml(bytes: Uint8Array): Row {
-  const row = emptyRow();
-  let source: string;
+class CfdiReader {
+  readonly #row = emptyRow();
+  #failure: number = STATUS.brokenXml;
+  #depth = 0;
+  /** The direct child of `Comprobante` being read. The same tags mean something else inside complements. */
+  #section = "";
+  #hasBadAmount = false;
+  #hasTotals = false;
+  #payment: Payment | null = null;
+  #settling: Settling | null = null;
+
+  read(source: string): Row {
+    const parser = new SaxesParser();
+    parser.on("error", (error) => {
+      throw error;
+    });
+    parser.on("opentag", ({ name, attributes }) => {
+      const local: Attributes = {};
+      for (const [key, value] of Object.entries(attributes)) {
+        local[localName(key)] = value;
+      }
+      this.#open(localName(name), local);
+    });
+    parser.on("closetag", () => this.#close());
+    try {
+      parser.write(source).close();
+    } catch {
+      return emptyRow(this.#failure);
+    }
+    const row = this.#row;
+    if (!SUPPORTED_VERSIONS.has(row.version)) {
+      row.status = STATUS.oldVersion;
+    } else if (this.#hasBadAmount) {
+      row.status = STATUS.badAmount;
+    }
+    return row;
+  }
+
+  #amount(text: string | undefined): number {
+    if (text === undefined) {
+      return 0;
+    }
+    const value = micros(text);
+    this.#hasBadAmount ||= value === null;
+    return value ?? 0;
+  }
+
+  /** `EquivalenciaDR` has up to 10 decimals: millionths aren't enough. */
+  #equivalence(text: string | undefined): number {
+    if (text === undefined) {
+      return 1;
+    }
+    const isValid = micros(text) !== null;
+    this.#hasBadAmount ||= !isValid;
+    return isValid ? Number(text) : 1;
+  }
+
+  #open(tag: string, attributes: Attributes): void {
+    this.#depth++;
+    if (this.#depth === 1) {
+      this.#openRoot(tag, attributes);
+      return;
+    }
+    if (this.#depth <= 4) {
+      this.#payment = null;
+    }
+    if (this.#depth === 2) {
+      this.#section = SECTIONS.has(tag) ? tag : "";
+      this.#openParty(attributes);
+    } else if (this.#section === "CfdiRelacionados" && this.#depth === 3 && tag === "CfdiRelacionado") {
+      if (attributes.UUID !== undefined) {
+        this.#row.related += `${uppercase(attributes.UUID)};`;
+      }
+    } else if (this.#section === "Conceptos" && this.#depth === 3 && tag === "Concepto") {
+      this.#openItem(attributes);
+    } else if (this.#section === "Impuestos" && this.#depth === 4) {
+      this.#openTax(tag, attributes);
+    } else if (this.#section === "Complemento") {
+      if (this.#depth <= 4) {
+        this.#openComplement(tag, attributes);
+      } else {
+        this.#openSettled(tag, attributes);
+      }
+    }
+  }
+
+  #openRoot(tag: string, attributes: Attributes): void {
+    if (tag !== "Comprobante") {
+      this.#failure = STATUS.notCfdi;
+      throw new Error("Not a CFDI");
+    }
+    const row = this.#row;
+    row.version = attributes.Version?.trim() ?? "";
+    row.series = attributes.Serie?.trim() ?? "";
+    row.folio = attributes.Folio?.trim() ?? "";
+    row.date = attributes.Fecha?.trim() ?? "";
+    row.type = attributes.TipoDeComprobante?.trim() ?? "";
+    row.method = attributes.MetodoPago?.trim() ?? "";
+    row.form = attributes.FormaPago?.trim() ?? "";
+    row.currency = attributes.Moneda?.trim() ?? "";
+    row.subtotal = this.#amount(attributes.SubTotal);
+    row.discount = this.#amount(attributes.Descuento);
+    row.total = this.#amount(attributes.Total);
+    row.rate = this.#amount(attributes.TipoCambio);
+  }
+
+  #openParty(attributes: Attributes): void {
+    const row = this.#row;
+    if (this.#section === "Emisor") {
+      row.issuer = attributes.Rfc?.trim() ?? row.issuer;
+      row.issuerName = attributes.Nombre?.trim() ?? row.issuerName;
+    } else if (this.#section === "Receptor") {
+      row.receiver = attributes.Rfc?.trim() ?? row.receiver;
+      row.receiverName = attributes.Nombre?.trim() ?? row.receiverName;
+      row.use = attributes.UsoCFDI?.trim() ?? row.use;
+    }
+  }
+
+  #openItem(attributes: Attributes): void {
+    const row = this.#row;
+    row.itemCount++;
+    row.fuelItems += FUEL_KEYS.has(attributes.ClaveProdServ ?? "") ? 1 : 0;
+    row.items += this.#amount(attributes.Importe);
+    row.itemDiscounts += this.#amount(attributes.Descuento);
+  }
+
+  #openTax(tag: string, attributes: Attributes): void {
+    const amount = this.#amount(attributes.Importe);
+    const { Impuesto: tax } = attributes;
+    if (tag === "Traslado") {
+      this.#row[tax === TAX.vat ? "vat" : tax === TAX.ieps ? "ieps" : "otherTaxes"] += amount;
+    } else if (tag === "Retencion") {
+      this.#row[tax === TAX.isr ? "heldIsr" : tax === TAX.vat ? "heldVat" : "heldIeps"] += amount;
+    }
+  }
+
+  #openComplement(tag: string, attributes: Attributes): void {
+    const row = this.#row;
+    if (tag === "TimbreFiscalDigital") {
+      row.uuid = attributes.UUID === undefined ? row.uuid : uppercase(attributes.UUID);
+    } else if (tag === "ImpuestosLocales") {
+      row.local += this.#amount(attributes.TotaldeTraslados);
+      row.heldLocal += this.#amount(attributes.TotaldeRetenciones);
+    } else if (tag === "Aerolineas") {
+      row.charges += this.#amount(attributes.TUA);
+    } else if (tag === "OtrosCargos") {
+      row.charges += this.#amount(attributes.TotalCargos);
+    } else if (tag === "Totales") {
+      if (attributes.MontoTotalPagos !== undefined) {
+        row.paid = this.#amount(attributes.MontoTotalPagos);
+        this.#hasTotals = true;
+      }
+      row.paidVat += this.#amount(attributes.TotalTrasladosImpuestoIVA16) + this.#amount(attributes.TotalTrasladosImpuestoIVA8);
+    } else if (tag === "Pago" && this.#depth === 4) {
+      this.#openPayment(attributes);
+    }
+  }
+
+  #openPayment(attributes: Attributes): void {
+    const amount = this.#amount(attributes.Monto);
+    const rate = this.#amount(attributes.TipoCambioP) || 1e6;
+    const pesos = toInteger((amount * rate) / 1e6);
+    this.#payment = {
+      form: attributes.FormaDePagoP?.trim() ?? "",
+      date: attributes.FechaPago?.trim().slice(0, 10) ?? "",
+      amount,
+      pesos,
+      rate,
+    };
+    // Version 1.0 of the complement has no `Totales`: add up its payments instead.
+    if (!this.#hasTotals) {
+      this.#row.paid += pesos;
+    }
+  }
+
+  #openSettled(tag: string, attributes: Attributes): void {
+    if (this.#payment && this.#depth === 5 && tag === "DoctoRelacionado") {
+      this.#settling = {
+        uuid: uppercase(attributes.IdDocumento),
+        // Without `ImpPagado`, the whole payment belongs to this invoice.
+        amount: attributes.ImpPagado === undefined ? this.#payment.amount : this.#amount(attributes.ImpPagado),
+        equivalence: this.#equivalence(attributes.EquivalenciaDR),
+        vat: 0,
+        held: 0,
+        itemized: attributes.ObjetoImpDR === NOT_TAXED,
+      };
+    } else if (this.#settling && (tag === "TrasladoDR" || tag === "RetencionDR")) {
+      const amount = this.#amount(attributes.ImporteDR);
+      this.#settling.itemized = true;
+      if (attributes.ImpuestoDR === TAX.vat) {
+        this.#settling[tag === "TrasladoDR" ? "vat" : "held"] += amount;
+      }
+    }
+  }
+
+  /** A settled invoice is written when it closes, because its taxes come inside. */
+  #close(): void {
+    this.#depth--;
+    if (this.#depth !== 4 || !this.#settling || !this.#payment) {
+      return;
+    }
+    const { uuid, amount, equivalence, vat, held, itemized } = this.#settling;
+    const { form, pesos, date, rate } = this.#payment;
+    const toPesos = (value: number) => toInteger(((value / (equivalence > 0 ? equivalence : 1)) * rate) / 1e6);
+    const taxes = itemized ? [toPesos(vat), toPesos(held)] : ["", ""];
+    this.#row.settles += `${[uuid, amount, form, pesos, date, ...taxes].join(",")};`;
+    this.#settling = null;
+  }
+}
+
+function readXml(bytes: Uint8Array): Row {
   try {
-    source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return new CfdiReader().read(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
     return emptyRow(STATUS.brokenXml);
   }
-  let depth = 0;
-  let section = "";
-  let bad = false;
-  let hasTotals = false;
-  let payment: { form: string; date: string; amount: number; pesos: number; rate: number } | null = null;
-  let settled: { uuid: string; amount: number; equals: number; vat: number; held: number; itemized: boolean } | null = null;
-  const amount = (text: string | undefined): number => {
-    if (text === undefined) return 0;
-    const n = micros(text);
-    if (n === null) bad = true;
-    return n ?? 0;
-  };
-  /** `EquivalenciaDR` trae hasta 10 decimales: aquí no alcanzan las millonésimas. */
-  const ratio = (text: string): number => {
-    if (micros(text) !== null) return Number(text);
-    bad = true;
-    return 1;
-  };
-  const local = (name: string) => name.slice(name.indexOf(":") + 1);
-  const parser = new SaxesParser();
-  parser.on("error", (error) => {
-    throw error;
-  });
-  parser.on("closetag", () => {
-    depth--;
-    // Una factura liquidada se escribe hasta que cierra: sus impuestos vienen adentro.
-    if (depth !== 4 || !settled || !payment) return;
-    const { uuid, amount: share, equals, vat, held, itemized } = settled;
-    const { rate } = payment;
-    const pesos = (n: number) => whole(((n / (equals > 0 ? equals : 1)) * rate) / 1e6);
-    const taxes = itemized ? `${pesos(vat)},${pesos(held)}` : ",";
-    row.settles += `${uuid},${share},${payment.form},${payment.pesos},${payment.date},${taxes};`;
-    settled = null;
-  });
-  parser.on("opentag", (node) => {
-    const tag = local(node.name);
-    const at: Record<string, string | undefined> = {};
-    for (const [name, value] of Object.entries(node.attributes)) at[local(name)] = value;
-    depth++;
-    if (depth === 1) {
-      if (tag !== "Comprobante") throw new Stop();
-      for (const [name, key] of Object.entries(HEAD)) row[key] = at[name]?.trim() ?? "";
-      for (const [name, key] of Object.entries(HEAD_AMOUNTS)) row[key] = amount(at[name]);
-      return;
-    }
-    if (depth <= 4) payment = null;
-    if (depth === 2) section = SECTIONS.has(tag) ? tag : "";
-    if (depth === 2 && section === "Emisor") {
-      row.issuer = at.Rfc?.trim() ?? row.issuer;
-      row.issuerName = at.Nombre?.trim() ?? row.issuerName;
-    } else if (depth === 2 && section === "Receptor") {
-      row.receiver = at.Rfc?.trim() ?? row.receiver;
-      row.receiverName = at.Nombre?.trim() ?? row.receiverName;
-      row.use = at.UsoCFDI?.trim() ?? row.use;
-    } else if (section === "Conceptos" && depth === 3 && tag === "Concepto") {
-      row.itemCount++;
-      if (FUEL.has(at.ClaveProdServ ?? "")) row.fuelItems++;
-      row.items += amount(at.Importe);
-      row.itemDiscounts += amount(at.Descuento);
-    } else if (section === "Impuestos" && depth === 4) {
-      const n = amount(at.Importe);
-      if (tag === "Traslado") row[at.Impuesto === "002" ? "vat" : at.Impuesto === "003" ? "ieps" : "otherTaxes"] += n;
-      else if (tag === "Retencion") row[at.Impuesto === "001" ? "heldIsr" : at.Impuesto === "002" ? "heldVat" : "heldIeps"] += n;
-    } else if (section === "Complemento" && depth <= 4) {
-      if (depth === 4 && tag === "Pago") {
-        const paid = amount(at.Monto);
-        const rate = amount(at.TipoCambioP) || 1e6;
-        payment = {
-          form: at.FormaDePagoP?.trim() ?? "",
-          date: at.FechaPago?.trim().slice(0, 10) ?? "",
-          amount: paid,
-          pesos: whole((paid * rate) / 1e6),
-          rate,
-        };
-        if (!hasTotals) row.paid += payment.pesos;
-      } else if (tag === "TimbreFiscalDigital") row.uuid = at.UUID?.trim().toUpperCase() ?? row.uuid;
-      else if (tag === "ImpuestosLocales") {
-        row.local += amount(at.TotaldeTraslados);
-        row.heldLocal += amount(at.TotaldeRetenciones);
-      } else if (tag === "Aerolineas") row.charges += amount(at.TUA);
-      else if (tag === "OtrosCargos") row.charges += amount(at.TotalCargos);
-      else if (tag === "Totales") {
-        if (at.MontoTotalPagos !== undefined) {
-          row.paid = amount(at.MontoTotalPagos);
-          hasTotals = true;
-        }
-        row.paidVat += amount(at.TotalTrasladosImpuestoIVA16) + amount(at.TotalTrasladosImpuestoIVA8);
-      }
-    }
-    if (section === "CfdiRelacionados" && depth === 3 && tag === "CfdiRelacionado" && at.UUID !== undefined) {
-      row.related += `${at.UUID.trim().toUpperCase()};`;
-    }
-    if (payment && depth === 5 && tag === "DoctoRelacionado") {
-      settled = {
-        uuid: at.IdDocumento?.trim().toUpperCase() ?? "",
-        amount: at.ImpPagado === undefined ? payment.amount : amount(at.ImpPagado),
-        equals: at.EquivalenciaDR === undefined ? 1 : ratio(at.EquivalenciaDR),
-        vat: 0,
-        held: 0,
-        itemized: at.ObjetoImpDR === "01",
-      };
-    } else if (settled && depth > 5 && (tag === "TrasladoDR" || tag === "RetencionDR")) {
-      const n = amount(at.ImporteDR);
-      settled.itemized = true;
-      if (at.ImpuestoDR === "002") settled[tag === "TrasladoDR" ? "vat" : "held"] += n;
-    }
-  });
-  try {
-    parser.write(source).close();
-  } catch (error) {
-    return emptyRow(error instanceof Stop ? STATUS.notCfdi : STATUS.brokenXml);
-  }
-  row.status = row.version !== "4.0" && row.version !== "3.3" ? STATUS.oldVersion : bad ? STATUS.badAmount : STATUS.ok;
-  return row;
 }
 
 function readStored({ method, crc, size, bytes }: Stored): Row {
-  if (method === LOOSE) return readXml(bytes);
-  if (method !== 0 && method !== 8) return emptyRow(STATUS.badZip);
+  if (method === METHOD.loose) {
+    return readXml(bytes);
+  }
+  if (method !== METHOD.stored && method !== METHOD.deflate) {
+    return emptyRow(STATUS.badZip);
+  }
   try {
-    const plain = method === 0 ? bytes : inflateSync(bytes, { out: new Uint8Array(size) });
+    const plain = method === METHOD.stored ? bytes : inflateSync(bytes, { out: new Uint8Array(size) });
     return plain.length === size && crc32(plain) === crc ? readXml(plain) : emptyRow(STATUS.badZip);
   } catch {
     return emptyRow(STATUS.badZip);
   }
 }
 
-export function readWithoutEngine(files: Stored[]): Packed {
-  return pack(files.map(readStored));
-}
+export const readWithoutEngine = (files: Array<Stored>): Packed => pack(files.map(readStored));
