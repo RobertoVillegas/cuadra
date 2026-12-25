@@ -71,9 +71,9 @@ const breathe = () => new Promise<void>((resolve) => setTimeout(resolve));
 /** Escribe el libro por pedazos y cede el hilo entre uno y otro: la página no se congela. */
 export async function xlsx(sheets: Sheet[]): Promise<Blob> {
   const chunks: Uint8Array<ArrayBuffer>[] = [];
-  let failure: Error | null = null;
+  const failures: Error[] = [];
   const zip = new Zip((error, data) => {
-    if (error) failure = error;
+    if (error) failures.push(error);
     else chunks.push(data as Uint8Array<ArrayBuffer>);
   });
   const file = async (name: string, parts: Iterable<string>) => {
@@ -84,7 +84,7 @@ export async function xlsx(sheets: Sheet[]): Promise<Blob> {
       await breathe();
     }
     entry.push(new Uint8Array(), true);
-    if (failure) throw failure;
+    if (failures[0]) throw failures[0];
   };
   const type = "application/vnd.openxmlformats-officedocument.spreadsheetml";
   await file("[Content_Types].xml", [
@@ -102,6 +102,6 @@ export async function xlsx(sheets: Sheet[]): Promise<Blob> {
   await file("xl/styles.xml", [STYLES]);
   for (const [i, sheet] of sheets.entries()) await file(`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sheet));
   zip.end();
-  if (failure) throw failure;
+  if (failures[0]) throw failures[0];
   return new Blob(chunks, { type: `${type}.sheet` });
 }

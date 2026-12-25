@@ -299,7 +299,6 @@ export function App() {
 
           <section>
             <h2 className="visually-hidden">Detalle</h2>
-            {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- el foco va en cada pestaña */}
             <div className="tabs" role="tablist" aria-label="Detalle" onKeyDown={onTabKey}>
               {TABS.map((t) => (
                 <button
