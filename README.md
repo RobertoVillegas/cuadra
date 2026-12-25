@@ -25,7 +25,7 @@ En las facturas que tú emites, avisa qué complementos de pago faltan.
 
 ## Cómo se usa
 
-1. **Consigue tus facturas.** Entra a [Consulta y recuperación de comprobantes](<https://sat.gob.mx/consultas/42968/consulta-y-recuperacion-de-comprobantes-(nuevo)>) del SAT y descarga los XML del periodo. También sirve el ZIP que ya tengas guardado.
+1. **Consigue tus facturas.** Entra a [Consulta y recuperación de comprobantes](<https://wwwmat.sat.gob.mx/consultas/42968/consulta-y-recuperacion-de-comprobantes-(nuevo)>) del SAT y descarga los XML del periodo. También sirve el ZIP que ya tengas guardado.
 2. **Consigue los metadatos** (opcional, pero es lo único que dice qué se canceló). En el mismo portal, busca tus CFDI, elige **Descargar Metadata** y recoge el ZIP en **Recuperar Descargas de CFDI**. Entre más recientes, mejor.
 3. **Suelta todo junto** en [Cuadra](https://cuadra.robertovillegas.com). Si tienes facturas PPD, incluye los meses siguientes: el complemento de pago suele llegar después.
 
