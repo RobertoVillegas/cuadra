@@ -27,7 +27,7 @@ describe("the Excel file", () => {
     const library = await load([sampleZip(1200)]);
     const current = report(library, { me: ME, direction: "received", month: "" }, null);
     const open = await writeAndOpen(
-      workbook({ report: current, statuses: new Map(), months: vatByMonth(library, ME, null).months, deadlines: [] }),
+      workbook({ report: current, statuses: new Map(), months: vatByMonth(library, ME, null).months, deadlines: [], hasFlatRate: false }),
     );
 
     const names = [...open("xl/workbook.xml").matchAll(/<sheet name="([^"]+)"/g)].map(([, name]) => name);
@@ -40,8 +40,14 @@ describe("the Excel file", () => {
   it("adds the open 69-B terms only when there are any", () => {
     const current = report(makeLibrary([]), { me: ME, direction: "received", month: "" }, null);
     const deadline = { rfc: "A", name: "A", published: "2026-11-24", term: null, count: 1, deduction: 100, vat: 16 };
-    const [, second] = workbook({ report: current, statuses: new Map(), months: [], deadlines: [deadline] });
+    const [, second] = workbook({ report: current, statuses: new Map(), months: [], deadlines: [deadline], hasFlatRate: false });
     expect(second?.name).toBe("Plazos 69-B");
+  });
+
+  it("adds the comparison with the 7% VAT only for whoever can choose it", () => {
+    const current = report(makeLibrary([]), { me: ME, direction: "received", month: "" }, null);
+    const sheets = workbook({ report: current, statuses: new Map(), months: [], deadlines: [], hasFlatRate: true });
+    expect(sheets.map(({ name }) => name)).toContain("IVA al 7 %");
   });
 
   it("escapes odd names and never writes a formula", async () => {

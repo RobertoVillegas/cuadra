@@ -13,12 +13,15 @@ const TEXT_FIELDS = [
   "currency",
   "issuer",
   "issuerName",
+  /** SAT code of the issuer's tax regime: "626" is RESICO. */
+  "issuerRegime",
   "receiver",
   "receiverName",
   "use",
   /**
    * What a payment complement settles, one invoice after another:
-   * "UUID,amount,form,payment in pesos,date,VAT,withheld VAT;". Taxes are empty when it doesn't itemize them.
+   * "UUID,amount,form,payment in pesos,date,VAT,withheld VAT,VAT base,0% base;".
+   * The last four are empty when it doesn't itemize taxes.
    */
   "settles",
   /** The invoices this CFDI refers to: "UUID;UUID;". */
@@ -48,6 +51,10 @@ const NUMBER_FIELDS = [
   "paidVat",
   /** Line items that are vehicle fuel. */
   "fuelItems",
+  /** What was sold with VAT, before taxes. */
+  "vatBase",
+  /** What was sold at the 0% rate. Exempt sales are in neither. */
+  "zeroBase",
 ] as const;
 
 type TextField = (typeof TEXT_FIELDS)[number];

@@ -1,5 +1,6 @@
 import { UNKNOWN_DATE } from "../reader/metadata.ts";
 import type { SupplierDeadline } from "./deadline.ts";
+import { flatDue } from "./flat-rate.ts";
 import type { Invoice } from "./invoice.ts";
 import type { Risks } from "./risk.ts";
 import { counterpart, NET_GROUPS } from "./summary.ts";
@@ -73,6 +74,19 @@ const vatSheet = (months: Array<VatMonth>): Sheet => ({
   name: "IVA por mes",
   columns: [text("Mes", 20), ...VAT_COLUMNS.map(([title]) => money(title))],
   rows: months.map((month) => [monthName(month.month), ...VAT_COLUMNS.map(([, value]) => toPesos(value(month)))]),
+});
+
+/** Month by month, so an accountant can check the comparison. The range is explained on screen. */
+const flatRateSheet = (months: Array<VatMonth>): Sheet => ({
+  name: "IVA al 7 %",
+  columns: [
+    text("Mes", 20),
+    ...["Cobrado sin IVA", "Ventas a tasa 0 %", "Te retuvieron", "Como hasta ahora", "Con el 7 %, mínimo", "Con el 7 %, máximo"].map(money),
+  ],
+  rows: months.map((month) => {
+    const { low, high } = flatDue(month);
+    return [monthName(month.month), ...[month.base, month.zeroBase, month.heldFromMe, vatDue(month), low, high].map(toPesos)];
+  }),
 });
 
 const blanks = (length: number): Array<Cell> => Array.from({ length }, () => null);
@@ -233,16 +247,19 @@ export type WorkbookData = {
   statuses: Statuses;
   months: Array<VatMonth>;
   deadlines: Array<SupplierDeadline>;
+  /** Whether the 7% VAT is an option for them. */
+  hasFlatRate: boolean;
 };
 
 /** The Excel file, with the same things shown on screen. Amounts are in pesos. */
-export function workbook({ report, statuses, months, deadlines }: WorkbookData): Array<Sheet> {
+export function workbook({ report, statuses, months, deadlines, hasFlatRate }: WorkbookData): Array<Sheet> {
   const { filter, invoices, ledger, partners, risks, review } = report;
   const { direction } = filter;
   return [
     risksSheet(risks, direction),
     ...(deadlines.length > 0 ? [deadlinesSheet(deadlines)] : []),
     vatSheet(months),
+    ...(hasFlatRate ? [flatRateSheet(months)] : []),
     summarySheet(ledger),
     partnersSheet(partners, direction),
     invoicesSheet(invoices, direction, statuses),

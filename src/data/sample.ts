@@ -90,6 +90,7 @@ type Unpaid = {
   from: Party;
   to: Party;
   total: number;
+  base: number;
   vat: number;
   held: number;
   month: number;
@@ -105,11 +106,14 @@ const openCfdi = ({ series, folio, date, seal, certificate, random }: Header) =>
 const stampOf = (uuid: string, date: string, seal: string, random: Random) =>
   `<tfd:TimbreFiscalDigital xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="1.1" UUID="${uuid}" FechaTimbrado="${date}" RfcProvCertif="AAA010101AAA" SelloCFD="${seal}" NoCertificadoSAT="${random.text(DIGITS, 20)}" SelloSAT="${random.text(BASE64, 344)}"/>`;
 
+/** The company in the sample is in RESICO, so there's something to compare. */
+const regimeOf = ({ rfc }: Party) => (rfc === ME.rfc ? "626" : "601");
+
 const partiesOf = (from: Party, to: Party, use: string) =>
-  `<cfdi:Emisor Rfc="${from.rfc}" Nombre="${escape(from.name)}" RegimenFiscal="601"/><cfdi:Receptor Rfc="${to.rfc}" Nombre="${escape(to.name)}" DomicilioFiscalReceptor="86000" RegimenFiscalReceptor="601" UsoCFDI="${use}"/>`;
+  `<cfdi:Emisor Rfc="${from.rfc}" Nombre="${escape(from.name)}" RegimenFiscal="${regimeOf(from)}"/><cfdi:Receptor Rfc="${to.rfc}" Nombre="${escape(to.name)}" DomicilioFiscalReceptor="86000" RegimenFiscalReceptor="${regimeOf(to)}" UsoCFDI="${use}"/>`;
 
 function paymentBody(unpaid: Unpaid, date: string, random: Random): string {
-  const { uuid, total, vat, held, currency, rate } = unpaid;
+  const { uuid, total, base, vat, held, currency, rate } = unpaid;
   const share = random.chance(0.12) ? 0.5 : 1;
   const paid = Math.round(total * share);
   const form = random.chance(0.05) ? "01" : "03";
@@ -117,7 +121,7 @@ function paymentBody(unpaid: Unpaid, date: string, random: Random): string {
   const heldTaxes = held
     ? `<pago20:RetencionesDR><pago20:RetencionDR ImpuestoDR="002" ImporteDR="${fixed(Math.round(held * share))}"/></pago20:RetencionesDR>`
     : "";
-  const taxes = `<pago20:ImpuestosDR>${heldTaxes}<pago20:TrasladosDR><pago20:TrasladoDR ImpuestoDR="002" TipoFactorDR="Tasa" TasaOCuotaDR="0.160000" ImporteDR="${fixed(Math.round(vat * share))}"/></pago20:TrasladosDR></pago20:ImpuestosDR>`;
+  const taxes = `<pago20:ImpuestosDR>${heldTaxes}<pago20:TrasladosDR><pago20:TrasladoDR BaseDR="${fixed(Math.round(base * share))}" ImpuestoDR="002" TipoFactorDR="Tasa" TasaOCuotaDR="0.160000" ImporteDR="${fixed(Math.round(vat * share))}"/></pago20:TrasladosDR></pago20:ImpuestosDR>`;
   return `<pago20:Pagos xmlns:pago20="http://www.sat.gob.mx/Pagos20" Version="2.0"><pago20:Totales TotalTrasladosImpuestoIVA16="${toPesos(vat * share)}" MontoTotalPagos="${toPesos(paid)}"/><pago20:Pago FechaPago="${date}" FormaDePagoP="${form}" MonedaP="${currency}" TipoCambioP="${rate}" Monto="${fixed(paid)}"><pago20:DoctoRelacionado IdDocumento="${uuid.toLowerCase()}" MonedaDR="${currency}" EquivalenciaDR="1" NumParcialidad="1" ImpSaldoAnt="${fixed(total)}" ImpPagado="${fixed(paid)}" ImpSaldoInsoluto="${fixed(total - paid)}" ObjetoImpDR="02">${taxes}</pago20:DoctoRelacionado></pago20:Pago></pago20:Pagos>`;
 }
 
@@ -216,7 +220,7 @@ export function sampleFiles(count: number): Array<SampleFile> {
     const isDeferred = !isCredit && kind !== "fuel" && random.chance(0.27);
     const isCash = random.chance(kind === "fuel" ? 0.2 : 0.03);
     if (isDeferred) {
-      unpaid.push({ uuid, from, to, total, vat: taxes.vat, held: taxes.heldVat, month, currency, rate });
+      unpaid.push({ uuid, from, to, total, base, vat: taxes.vat, held: taxes.heldVat, month, currency, rate });
     }
 
     const pair = `${from.rfc} ${to.rfc}`;

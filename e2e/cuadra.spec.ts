@@ -108,6 +108,27 @@ test("tells how long is left to respond for a recently blacklisted supplier", as
   await expect(page.getByLabel("Periodo", { exact: true })).toHaveValue("");
 });
 
+test("tells someone in RESICO whether the 7% VAT would have cost less", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2027, 0, 10, 12));
+  await openSample(page);
+  await page.getByRole("tab", { name: "IVA del mes" }).click();
+  const panel = page.locator(".flat-rate");
+  await expect(panel.getByRole("heading")).toHaveText(/Con el 7 % habrías pagado al menos \$[\d,]+ más de IVA, pero quizá menos ISR/);
+  await expect(panel).toContainText("de enero de 2025 a diciembre de 2025");
+
+  // A supplier of the sample isn't in RESICO: there's nothing to choose.
+  await page.getByLabel("RFC").selectOption("FEX010101AA1");
+  await expect(page.locator(".vat")).toBeVisible();
+  await expect(panel).toHaveCount(0);
+
+  // The option only exists during 2027.
+  await page.clock.setFixedTime(new Date(2028, 0, 1, 12));
+  await openSample(page);
+  await page.getByRole("tab", { name: "IVA del mes" }).click();
+  await expect(page.locator(".months")).toBeVisible();
+  await expect(panel).toHaveCount(0);
+});
+
 test("changing what the tab shows goes back to its start", async ({ page }) => {
   await openSample(page);
   await page.getByRole("tab", { name: /Facturas/ }).click();

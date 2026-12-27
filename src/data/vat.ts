@@ -10,6 +10,9 @@ export type VatMonth = {
   /** "2025-11". */
   month: string;
   charged: number;
+  /** What you collected that causes VAT, before taxes, and what you collected at the 0% rate. */
+  base: number;
+  zeroBase: number;
   /** What your customers withheld: it's subtracted from what you charged (LIVA 5-D). */
   heldFromMe: number;
   paid: number;
@@ -38,7 +41,7 @@ function monthAfter(month: string): string {
   return number === 12 ? `${year + 1}-01` : `${year}-${String(number + 1).padStart(2, "0")}`;
 }
 
-type Amounts = { vat: number; held: number };
+type Amounts = { vat: number; held: number; base: number; zeroBase: number };
 
 /** Adds movements up by month. */
 class VatBook {
@@ -46,9 +49,11 @@ class VatBook {
   /** Months with movements of their own. The one after a withholding doesn't count by itself. */
   readonly #active = new Set<string>();
 
-  charge(month: string, { vat, held }: Amounts): void {
+  charge(month: string, { vat, held, base, zeroBase }: Amounts): void {
     const entry = this.#activate(month);
     entry.charged += vat;
+    entry.base += base;
+    entry.zeroBase += zeroBase;
     entry.heldFromMe += held;
   }
 
@@ -79,7 +84,7 @@ class VatBook {
   #at(month: string): VatMonth {
     let entry = this.#months.get(month);
     if (!entry) {
-      entry = { month, charged: 0, heldFromMe: 0, paid: 0, heldByMe: 0, heldBefore: 0, atRisk: 0, riskCount: 0 };
+      entry = { month, charged: 0, base: 0, zeroBase: 0, heldFromMe: 0, paid: 0, heldByMe: 0, heldBefore: 0, atRisk: 0, riskCount: 0 };
       this.#months.set(month, entry);
     }
     return entry;
@@ -97,16 +102,19 @@ function creditedShare(note: Invoice, byUuid: InvoicesByUuid, settlements: Settl
     : null;
 }
 
+const partOf = ({ vat, heldVat, vatBase, zeroBase }: Invoice, share: number): Amounts => ({
+  vat: Math.round(vat * share),
+  held: Math.round(heldVat * share),
+  base: Math.round(vatBase * share),
+  zeroBase: Math.round(zeroBase * share),
+});
+
 /** Version 1.0 complements don't itemize VAT: take it in proportion from the invoice. `null` when it isn't there. */
-function amountsOf({ vat, held, amount }: Settlement, invoice: Invoice | undefined): Amounts | null {
+function amountsOf({ vat, held, vatBase, zeroBase, amount }: Settlement, invoice: Invoice | undefined): Amounts | null {
   if (vat !== null && held !== null) {
-    return { vat, held };
+    return { vat, held, base: vatBase ?? 0, zeroBase: zeroBase ?? 0 };
   }
-  if (!invoice?.rawTotal) {
-    return null;
-  }
-  const share = amount / invoice.rawTotal;
-  return { vat: Math.round(invoice.vat * share), held: Math.round(invoice.heldVat * share) };
+  return invoice?.rawTotal ? partOf(invoice, amount / invoice.rawTotal) : null;
 }
 
 export function vatByMonth({ invoices, statuses }: Library, me: string, blacklist: Blacklist | null): Vat {
@@ -125,20 +133,19 @@ export function vatByMonth({ invoices, statuses }: Library, me: string, blacklis
   const book = new VatBook();
   const vat = { unknownPayments: 0, looseNotes: 0 };
   const add = (month: string, amounts: Amounts, owner: Invoice, isAtRisk: boolean) => {
-    if (!amounts.vat && !amounts.held) {
-      return;
-    }
+    const hasVat = amounts.vat !== 0 || amounts.held !== 0;
     if (owner.issuer === me) {
-      book.charge(month, amounts);
-    } else {
+      if (hasVat || amounts.zeroBase !== 0) {
+        book.charge(month, amounts);
+      }
+    } else if (hasVat) {
       book.pay(month, amounts, isAtRisk);
     }
   };
   const addNote = (month: string, note: Invoice) => {
     const share = creditedShare(note, byUuid, settlements);
     vat.looseNotes += share === null ? 1 : 0;
-    const back = (amount: number) => -Math.round(amount * (share ?? 1));
-    add(month, { vat: back(note.vat), held: back(note.heldVat) }, note, atRisk.has(note));
+    add(month, partOf(note, -(share ?? 1)), note, atRisk.has(note));
   };
   const addPayment = (month: string, payment: Invoice) => {
     const isBlacklisted = blacklist?.people.get(payment.issuer)?.status === "final";
@@ -163,7 +170,7 @@ export function vatByMonth({ invoices, statuses }: Library, me: string, blacklis
     }
     const month = invoice.date.slice(0, 7);
     if (invoice.group === "pue" || invoice.group === "noMethod") {
-      add(month, { vat: invoice.vat, held: invoice.heldVat }, invoice, atRisk.has(invoice));
+      add(month, partOf(invoice, 1), invoice, atRisk.has(invoice));
     } else if (invoice.group === "credit") {
       addNote(month, invoice);
     } else if (invoice.group === "payment") {

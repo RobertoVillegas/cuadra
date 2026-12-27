@@ -61,7 +61,7 @@ test "which invoice each payment settles, and how it was paid" {
     let d = of("""
 <c:Comprobante Version="4.0"><c:Conceptos><c:Concepto ClaveProdServ="15101514" Importe="1"/><c:Concepto ClaveProdServ="15101500"/></c:Conceptos><c:Complemento><p:Pagos><p:Totales MontoTotalPagos="330"/><p:Pago Monto="100" FormaDePagoP="01"><p:DoctoRelacionado IdDocumento="ab-1" ImpPagado="60"/><p:DoctoRelacionado ImpPagado="40.5" IdDocumento="ab-2"><p:ImpuestosDR/></p:DoctoRelacionado></p:Pago><p:Pago Monto="10" TipoCambioP="20"><p:DoctoRelacionado IdDocumento="ab-3"/></p:Pago></p:Pagos><x:Otro><x:Nodo><x:DoctoRelacionado IdDocumento="no"/></x:Nodo></x:Otro></c:Complemento></c:Comprobante>
 """)
-    assert d.settles == "AB-1,60000000,01,100000000,,,;AB-2,40500000,01,100000000,,,;AB-3,10000000,,200000000,,,;"
+    assert d.settles == "AB-1,60000000,01,100000000,,,,,;AB-2,40500000,01,100000000,,,,,;AB-3,10000000,,200000000,,,,,;"
     assert d.fuel_items == 1 && d.paid == 330_000_000
 }
 
@@ -69,8 +69,22 @@ test "the VAT of each payment, in pesos and with its date" {
     let d = of("""
 <c:Comprobante Version="4.0"><c:CfdiRelacionados TipoRelacion="01"><c:CfdiRelacionado UUID="aa-1"/><c:CfdiRelacionado UUID="aa-2"/></c:CfdiRelacionados><c:Complemento><p:Pagos><p:Pago FechaPago="2025-03-01T12:00:00" Monto="2000" TipoCambioP="1" FormaDePagoP="03"><p:DoctoRelacionado IdDocumento="u-1" ImpPagado="116" EquivalenciaDR="0.0580000000" ObjetoImpDR="02"><p:ImpuestosDR><p:RetencionesDR><p:RetencionDR ImpuestoDR="002" ImporteDR="5.80"/><p:RetencionDR ImpuestoDR="001" ImporteDR="9"/></p:RetencionesDR><p:TrasladosDR><p:TrasladoDR ImpuestoDR="002" ImporteDR="11.60"/><p:TrasladoDR ImpuestoDR="003" ImporteDR="7"/></p:TrasladosDR></p:ImpuestosDR></p:DoctoRelacionado><p:DoctoRelacionado IdDocumento="u-2" ImpPagado="1" ObjetoImpDR="01"/></p:Pago></p:Pagos></c:Complemento></c:Comprobante>
 """)
-    assert d.settles == "U-1,116000000,03,2000000000,2025-03-01,200000000,100000000;U-2,1000000,03,2000000000,2025-03-01,0,0;"
+    assert d.settles == "U-1,116000000,03,2000000000,2025-03-01,200000000,100000000,0,0;U-2,1000000,03,2000000000,2025-03-01,0,0,0,0;"
     assert d.related == "AA-1;AA-2;"
+}
+
+test "what is sold with VAT, at 0% and exempt" {
+    let d = of("""
+<c:Comprobante Version="4.0"><c:Emisor Rfc="A" RegimenFiscal="626"/><c:Impuestos><c:Traslados><c:Traslado Base="100.50" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="16.08"/><c:Traslado Base="40" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.080000" Importe="3.20"/><c:Traslado Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.000000" Importe="0" Base="30"/><c:Traslado Base="7" Impuesto="002" TipoFactor="Exento"/><c:Traslado Base="9" Impuesto="003" TipoFactor="Tasa" TasaOCuota="0.08" Importe="0.72"/></c:Traslados></c:Impuestos><c:Complemento><p:Pagos><p:Pago Monto="10" TipoCambioP="20"><p:DoctoRelacionado IdDocumento="u-1" ImpPagado="10"><p:ImpuestosDR><p:TrasladosDR><p:TrasladoDR BaseDR="5" ImpuestoDR="002" TipoFactorDR="Tasa" TasaOCuotaDR="0.160000" ImporteDR="0.80"/><p:TrasladoDR BaseDR="4.2" ImpuestoDR="002" TipoFactorDR="Tasa" TasaOCuotaDR="0.000000" ImporteDR="0"/></p:TrasladosDR></p:ImpuestosDR></p:DoctoRelacionado></p:Pago></p:Pagos></c:Complemento></c:Comprobante>
+""")
+    assert d.status == OK && d.issuer_regime == "626"
+    assert d.vat_base == 140_500_000 && d.zero_base == 30_000_000 && d.vat == 19_280_000
+    assert d.settles == "U-1,10000000,,200000000,,16000000,0,100000000,84000000;"
+}
+
+test "a base that isn't a number doesn't spoil the invoice" {
+    let d = of("<Comprobante Version=\"4.0\"><Impuestos><Traslados><Traslado Base=\"mil\" Impuesto=\"002\" TasaOCuota=\"x\" Importe=\"16\"/></Traslados></Impuestos></Comprobante>")
+    assert d.status == OK && d.vat == 16_000_000 && d.vat_base == 0 && d.zero_base == 0
 }
 
 test "what can't be read is reported" {

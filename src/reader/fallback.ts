@@ -18,14 +18,24 @@ const SUPPORTED_VERSIONS = new Set(["3.3", "4.0"]);
 const FUEL_KEYS = new Set(["15101504", "15101505", "15101509", "15101514", "15101515"]);
 const TAX = { isr: "001", vat: "002", ieps: "003" };
 const NOT_TAXED = "01";
+const EXEMPT = "Exento";
 
 const localName = (name: string): string => name.slice(name.indexOf(":") + 1);
 const uppercase = (text: string | undefined): string => text?.trim().toUpperCase() ?? "";
 const toInteger = (value: number): number => (Math.abs(value) < 1e18 ? Math.round(value) : 0);
 
+/** The base of a transferred VAT: what is taxed above 0%, and what is taxed at 0%. Exempt sales have no rate. */
+type Bases = { vatBase: number; zeroBase: number };
+function basesOf(base: string | undefined, rate: string | undefined, factor: string | undefined): Bases {
+  const taxRate = factor === EXEMPT ? null : micros(rate ?? "");
+  // A malformed base is ignored: it isn't worth losing the invoice.
+  const amount = micros(base ?? "") ?? 0;
+  return { vatBase: taxRate !== null && taxRate > 0 ? amount : 0, zeroBase: taxRate !== null && taxRate <= 0 ? amount : 0 };
+}
+
 type Payment = { form: string; date: string; amount: number; pesos: number; rate: number };
 /** An invoice settled by the current payment. `equivalence`: units of its currency per unit of the payment's. */
-type Settling = { uuid: string; amount: number; equivalence: number; vat: number; held: number; itemized: boolean };
+type Settling = { uuid: string; amount: number; equivalence: number; vat: number; held: number; itemized: boolean } & Bases;
 
 class CfdiReader {
   readonly #row = emptyRow();
@@ -138,6 +148,7 @@ class CfdiReader {
     if (this.#section === "Emisor") {
       row.issuer = attributes.Rfc?.trim() ?? row.issuer;
       row.issuerName = attributes.Nombre?.trim() ?? row.issuerName;
+      row.issuerRegime = attributes.RegimenFiscal?.trim() ?? row.issuerRegime;
     } else if (this.#section === "Receptor") {
       row.receiver = attributes.Rfc?.trim() ?? row.receiver;
       row.receiverName = attributes.Nombre?.trim() ?? row.receiverName;
@@ -158,6 +169,11 @@ class CfdiReader {
     const { Impuesto: tax } = attributes;
     if (tag === "Traslado") {
       this.#row[tax === TAX.vat ? "vat" : tax === TAX.ieps ? "ieps" : "otherTaxes"] += amount;
+      if (tax === TAX.vat) {
+        const { vatBase, zeroBase } = basesOf(attributes.Base, attributes.TasaOCuota, attributes.TipoFactor);
+        this.#row.vatBase += vatBase;
+        this.#row.zeroBase += zeroBase;
+      }
     } else if (tag === "Retencion") {
       this.#row[tax === TAX.isr ? "heldIsr" : tax === TAX.vat ? "heldVat" : "heldIeps"] += amount;
     }
@@ -211,6 +227,8 @@ class CfdiReader {
         equivalence: this.#equivalence(attributes.EquivalenciaDR),
         vat: 0,
         held: 0,
+        vatBase: 0,
+        zeroBase: 0,
         itemized: attributes.ObjetoImpDR === NOT_TAXED,
       };
     } else if (this.#settling && (tag === "TrasladoDR" || tag === "RetencionDR")) {
@@ -218,6 +236,11 @@ class CfdiReader {
       this.#settling.itemized = true;
       if (attributes.ImpuestoDR === TAX.vat) {
         this.#settling[tag === "TrasladoDR" ? "vat" : "held"] += amount;
+        if (tag === "TrasladoDR") {
+          const { vatBase, zeroBase } = basesOf(attributes.BaseDR, attributes.TasaOCuotaDR, attributes.TipoFactorDR);
+          this.#settling.vatBase += vatBase;
+          this.#settling.zeroBase += zeroBase;
+        }
       }
     }
   }
@@ -228,10 +251,10 @@ class CfdiReader {
     if (this.#depth !== 4 || !this.#settling || !this.#payment) {
       return;
     }
-    const { uuid, amount, equivalence, vat, held, itemized } = this.#settling;
+    const { uuid, amount, equivalence, vat, held, vatBase, zeroBase, itemized } = this.#settling;
     const { form, pesos, date, rate } = this.#payment;
     const toPesos = (value: number) => toInteger(((value / (equivalence > 0 ? equivalence : 1)) * rate) / 1e6);
-    const taxes = itemized ? [toPesos(vat), toPesos(held)] : ["", ""];
+    const taxes = itemized ? [vat, held, vatBase, zeroBase].map(toPesos) : ["", "", "", ""];
     this.#row.settles += `${[uuid, amount, form, pesos, date, ...taxes].join(",")};`;
     this.#settling = null;
   }

@@ -20,6 +20,9 @@ export type Settlement = {
   /** This part's VAT, in cents of a peso. `null` when the complement doesn't itemize it. */
   vat: number | null;
   held: number | null;
+  /** What that VAT was calculated on, and what was sold at 0%, in cents of a peso. */
+  vatBase: number | null;
+  zeroBase: number | null;
 };
 
 /** An invoice with its amounts in cents of a peso. */
@@ -39,6 +42,8 @@ export type Invoice = {
   rate: number;
   issuer: string;
   issuerName: string;
+  /** SAT code of its tax regime. */
+  issuerRegime: string;
   receiver: string;
   receiverName: string;
   subtotal: number;
@@ -53,6 +58,10 @@ export type Invoice = {
   total: number;
   /** How far the total is from the sum of its parts. */
   gap: number;
+  /** What was sold with VAT, before taxes. */
+  vatBase: number;
+  /** What was sold at the 0% rate. */
+  zeroBase: number;
   paid: number;
   paidVat: number;
   /** The total in millionths of its own currency. */
@@ -119,15 +128,18 @@ const microsToCents = (micros: number): number => Math.round(micros / 1e4);
 const toNumber = (text: string | undefined): number => Number(text) || 0;
 
 const readSettlement = (text: string): Settlement => {
-  const [uuid = "", amount, form = "", pesos, date = "", vat, held] = text.split(",");
+  const [uuid = "", amount, form = "", pesos, date = "", ...taxes] = text.split(",");
+  const [vat = null, held = null, vatBase = null, zeroBase = null] = taxes.map((tax) => (tax ? microsToCents(toNumber(tax)) : null));
   return {
     uuid,
     amount: toNumber(amount),
     form,
     pesos: microsToCents(toNumber(pesos)),
     date,
-    vat: vat ? microsToCents(toNumber(vat)) : null,
-    held: held ? microsToCents(toNumber(held)) : null,
+    vat,
+    held,
+    vatBase,
+    zeroBase,
   };
 };
 
@@ -193,6 +205,7 @@ export function toInvoice(row: Row, id: number, file: string): Invoice {
     rate,
     issuer: row.issuer.toUpperCase(),
     issuerName: row.issuerName,
+    issuerRegime: row.issuerRegime,
     receiver: row.receiver.toUpperCase(),
     receiverName: row.receiverName,
     subtotal: toCents(row.subtotal),
@@ -205,6 +218,8 @@ export function toInvoice(row: Row, id: number, file: string): Invoice {
     heldOther: toCents(row.heldIeps + row.heldLocal),
     total: toCents(row.total),
     gap: toCents(gap),
+    vatBase: toCents(row.vatBase),
+    zeroBase: toCents(row.zeroBase),
     // Payment complements already come in pesos.
     paid: microsToCents(row.paid),
     paidVat: microsToCents(row.paidVat),

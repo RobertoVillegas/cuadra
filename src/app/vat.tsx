@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 import { money, wholePesos } from "../data/invoice.ts";
+import type { FlatRate } from "../data/flat-rate.ts";
 import type { Direction } from "../data/summary.ts";
 import { vatDue, vatDueWithoutRisk } from "../data/vat.ts";
 import type { Vat, VatMonth } from "../data/vat.ts";
 import { monthName, plural } from "../data/words.ts";
+import { FlatRateNote, FlatRatePanel } from "./flat-rate.tsx";
 
 const signed = (cents: number) => (cents < 0 ? `−${money(-cents)}` : money(cents));
 const verdict = (cents: number) => (cents < 0 ? "a favor" : "por pagar");
@@ -131,16 +133,20 @@ type Props = {
   counts: Record<Direction, number>;
   hasList: boolean;
   hasMetadata: boolean;
+  /** `null` outside of RESICO, where there's nothing to choose. */
+  flatRate: FlatRate | null;
   onPick: (month: string) => void;
 };
 
-function Notes({ vat, month, hasList, hasMetadata }: Omit<Props, "counts" | "onPick">) {
+function Notes({ vat, month, hasList, hasMetadata, flatRate }: Omit<Props, "counts" | "onPick">) {
   const { months, looseNotes, unknownPayments } = vat;
+  const current = months.find((entry) => entry.month === month);
   const unchecked = [!hasList && "si tus proveedores están en la lista 69-B", !hasMetadata && "qué facturas se cancelaron"].filter(Boolean);
   const isAnyInFavor = months.some((m) => vatDue(m) < 0 || vatDueWithoutRisk(m) < 0);
   return (
     <div className="notes">
       {!month && isAnyInFavor && <p>Lo negativo es IVA a favor.</p>}
+      {current && flatRate && <FlatRateNote month={current} />}
       <p>
         Es una estimación. Una PUE cuenta en el mes en que se emite, y una PPD, cuando se paga según su complemento. No incluye saldos a
         favor de otros meses, importaciones ni gastos que solo se acreditan en parte.
@@ -168,12 +174,12 @@ function Notes({ vat, month, hasList, hasMetadata }: Omit<Props, "counts" | "onP
   );
 }
 
-export function VatPanel({ vat, month, counts, hasList, hasMetadata, onPick }: Props) {
+export function VatPanel({ vat, month, counts, hasList, hasMetadata, flatRate, onPick }: Props) {
   const current = vat.months.find((entry) => entry.month === month);
   if (vat.months.length === 0 || (month && !current)) {
     return <p className="blank">No hay IVA cobrado ni pagado en esta selección.</p>;
   }
-  const notes = <Notes vat={vat} month={month} hasList={hasList} hasMetadata={hasMetadata} />;
+  const notes = <Notes vat={vat} month={month} hasList={hasList} hasMetadata={hasMetadata} flatRate={flatRate} />;
   return (
     <div className="vat">
       {counts.issued === 0 && <p className="alert">No hay facturas emitidas por este RFC: falta todo el IVA que cobraste.</p>}
@@ -184,6 +190,7 @@ export function VatPanel({ vat, month, counts, hasList, hasMetadata, onPick }: P
         </Statement>
       ) : (
         <>
+          {flatRate && <FlatRatePanel flatRate={flatRate} />}
           <Months months={vat.months} onPick={onPick} />
           {notes}
         </>

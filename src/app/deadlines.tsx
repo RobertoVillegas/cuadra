@@ -32,7 +32,7 @@ type Props = { items: Array<SupplierDeadline>; today: string; onPick: (rfc: stri
 /** Blacklisted suppliers whose 30 days haven't run out: the one risk where every day counts. */
 export function Deadlines({ items, today, onPick }: Props) {
   return (
-    <section className="deadlines" aria-labelledby="deadlines-title">
+    <section className="callout deadlines" aria-labelledby="deadlines-title">
       <h3 id="deadlines-title">Todavía estás a tiempo con {plural(items.length, "proveedor", "proveedores")} de la lista negra</h3>
       <p>
         La publicación es reciente: tienes 30 días hábiles para demostrarle al SAT que la compra fue real, o para corregir tus
