@@ -63,6 +63,9 @@ const CASES = {
     `<c:Impuestos><c:Retenciones><c:Retencion Impuesto="001" Importe="1"/><c:Retencion Impuesto="002" Importe="2"/><c:Retencion Impuesto="003" Importe="3"/></c:Retenciones><c:Traslados><c:Traslado Impuesto="002" TipoFactor="Exento"/><c:Traslado Impuesto="001" Importe="4"/></c:Traslados></c:Impuestos>`,
   ),
   "names with entities and quotes": ODD_NAMES,
+  "sales with VAT, at 0%, exempt and with a malformed base": invoice(
+    `<c:Emisor Rfc="A" RegimenFiscal=" 626 "/><c:Impuestos><c:Traslados><c:Traslado Base="100.50" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="16.08"/><c:Traslado Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.000000" Importe="0" Base="30"/><c:Traslado Base="7" Impuesto="002" TipoFactor="Exento" TasaOCuota="0"/><c:Traslado Base="mil" Impuesto="002" TasaOCuota="0.16" Importe="1"/><c:Traslado Base="5" Impuesto="002" TasaOCuota="x"/><c:Traslado Base="9" Impuesto="003" TasaOCuota="0.08" Importe="1"/></c:Traslados><c:Retenciones><c:Retencion Base="3" Impuesto="002" TasaOCuota="0.1" Importe="1"/></c:Retenciones></c:Impuestos><c:Complemento><p:Pagos xmlns:p="p"><p:Pago Monto="10" TipoCambioP="17.1234"><p:DoctoRelacionado IdDocumento="u-1" ImpPagado="10" EquivalenciaDR="0.3333333333"><p:ImpuestosDR><p:RetencionesDR><p:RetencionDR BaseDR="8" ImpuestoDR="002" TasaOCuotaDR="0.1" ImporteDR="1"/></p:RetencionesDR><p:TrasladosDR><p:TrasladoDR BaseDR="5.01" ImpuestoDR="002" TasaOCuotaDR="0.160000" ImporteDR="0.80"/><p:TrasladoDR BaseDR="4.2" ImpuestoDR="002" TasaOCuotaDR="0.000000" ImporteDR="0"/></p:TrasladosDR></p:ImpuestosDR></p:DoctoRelacionado></p:Pago></p:Pagos></c:Complemento>`,
+  ),
   "comments, CDATA and instructions": invoice(
     `<!-- <c:Emisor Rfc="NO"/> --><?algo x?><c:Emisor Rfc="SI"/><c:Addenda><![CDATA[<a>]]></c:Addenda>`,
   ),

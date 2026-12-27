@@ -45,6 +45,17 @@ Con tus facturas emitidas y recibidas estima el IVA de cada mes, y te da **dos c
 
 Es una estimación para revisar, no para presentar tal cual.
 
+### ¿Te conviene el IVA al 7 %?
+
+En 2027, quien está en RESICO puede pagar el 7 % de lo que cobra en vez del IVA de siempre, sin acreditar el de sus gastos (Ley de Ingresos 2027, artículo 25, fracción XVIII). Se elige al inicio del año y no se puede cambiar hasta que termina.
+
+Cuadra reconoce el régimen en tus facturas y compara las dos formas con tus últimos 12 meses. Donde la ley no es clara, calcula el mejor y el peor caso, y solo da una respuesta si los dos coinciden:
+
+- **Ventas a tasa 0 %:** no se sabe si también pagan el 7 %.
+- **Retenciones mayores al 7 %:** no se sabe si el excedente se recupera.
+- **Empresas:** el IVA que ya no se acredita quizá se pueda deducir del ISR (LISR 28, fracción XV). Te dice hasta cuánto sería, aparte.
+- **Facturas en riesgo:** cuentan de las dos maneras, acreditadas y sin acreditar.
+
 ## Cómo se usa
 
 1. **Consigue tus facturas.** Entra a [Consulta y recuperación de comprobantes](<https://wwwmat.sat.gob.mx/consultas/42968/consulta-y-recuperacion-de-comprobantes-(nuevo)>) del SAT y descarga los XML del periodo. También sirve el ZIP que ya tengas guardado.
@@ -59,7 +70,7 @@ Es una estimación para revisar, no para presentar tal cual.
 | Carpetas y XML sueltos                                | **Proveedores o clientes:** totales por RFC, primero los de más riesgo           |
 | CFDI 3.3 y 4.0, en cualquier moneda                   | **Facturas:** una fila por CFDI, con buscador                                    |
 | Metadatos del SAT, en ZIP o TXT                       | **Totales:** IVA, IEPS, retenciones y notas de crédito                           |
-|                                                       | **IVA por mes:** con y sin lo que está en riesgo                                 |
+|                                                       | **IVA por mes:** con y sin lo que está en riesgo, y al 7 % si estás en RESICO    |
 |                                                       | **Otros problemas:** lo repetido, lo dañado y lo que no suma                     |
 |                                                       | **Excel** con todo lo anterior                                                   |
 

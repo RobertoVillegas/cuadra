@@ -11,7 +11,7 @@
 namespace cuadra
 
 const HEADER: u64 = 16
-pub const NUMS: u64 = 20
+pub const NUMS: u64 = 22
 
 // What became of each file (column 0).
 const OK: u64 = 0
@@ -46,6 +46,8 @@ pub struct Doc {
     currency: str = ""
     issuer: str = ""
     issuer_name: str = ""
+    /// SAT code of the issuer's tax regime: "626" is RESICO.
+    issuer_regime: str = ""
     receiver: str = ""
     receiver_name: str = ""
     cfdi_use: str = ""
@@ -68,11 +70,15 @@ pub struct Doc {
     paid: i64 = 0
     paid_vat: i64 = 0
     has_totals: bool = false
+    /// What was sold with VAT, before taxes, and what was sold at the 0% rate. Exempt sales are in neither.
+    vat_base: i64 = 0
+    zero_base: i64 = 0
     /// Line items that are vehicle fuel.
     fuel_items: u64 = 0
     /// What a payment complement settles, one invoice after another:
-    /// "UUID,amount,form,payment in pesos,date,VAT,withheld VAT;". The amount is in the invoice's
-    /// currency and the taxes in pesos, all in millionths. Taxes are empty when they aren't itemized.
+    /// "UUID,amount,form,payment in pesos,date,VAT,withheld VAT,VAT base,0% base;". The amount is in
+    /// the invoice's currency and the rest in pesos, all in millionths. The last four are empty when
+    /// taxes aren't itemized.
     settles: str = ""
     /// The invoices this CFDI refers to: "UUID;UUID;".
     related: str = ""
@@ -89,6 +95,8 @@ pub struct Doc {
     settling_equivalence: f64 = 1.0
     settling_vat: i64 = 0
     settling_held: i64 = 0
+    settling_base: i64 = 0
+    settling_zero: i64 = 0
     is_itemized: bool = false
     has_bad_amount: bool = false
 }
@@ -169,6 +177,7 @@ fn party(mut d: Doc, tag: [u8], name: [u8], v: [u8]) {
     if tag == b"Emisor" {
         if name == b"Rfc" { d.issuer = text(v, 40) }
         else if name == b"Nombre" { d.issuer_name = text(v, 1200) }
+        else if name == b"RegimenFiscal" { d.issuer_regime = text(v, 8) }
     } else if tag == b"Receptor" {
         if name == b"Rfc" { d.receiver = text(v, 40) }
         else if name == b"Nombre" { d.receiver_name = text(v, 1200) }
@@ -259,9 +268,11 @@ fn Doc.settle(mut d: Doc) {
     if d.is_itemized {
         let vat = d.to_pesos(d.settling_vat)
         let held = d.to_pesos(d.settling_held)
-        d.settles.push("$vat,$held;")
+        let base = d.to_pesos(d.settling_base)
+        let zero = d.to_pesos(d.settling_zero)
+        d.settles.push("$vat,$held,$base,$zero;")
     } else {
-        d.settles.push(",;")
+        d.settles.push(",,,;")
     }
 }
 
@@ -329,6 +340,10 @@ struct Values {
     share: Option<i64> = .None
     equivalence: f64 = 1.0
     is_untaxed: bool = false
+    /// `.None` for an exempt sale, which has no rate.
+    tax_rate: Option<i64> = .None
+    base: i64 = 0
+    is_exempt: bool = false
 }
 
 fn attribute(mut d: Doc, mut found: Values, node: Node, tag: [u8], name: [u8], v: [u8]) {
@@ -341,10 +356,16 @@ fn attribute(mut d: Doc, mut found: Values, node: Node, tag: [u8], name: [u8], v
         .Tax => {
             if name == b"Impuesto" { found.tax = tax_kind(v) }
             else if name == b"Importe" { found.amount = d.amount(v) }
+            else if name == b"Base" { found.base = micros(v) ?? 0 }
+            else if name == b"TasaOCuota" { found.tax_rate = micros(v) }
+            else if name == b"TipoFactor" { found.is_exempt = v == b"Exento" }
         }
         .SettledTax => {
             if name == b"ImpuestoDR" { found.tax = tax_kind(v) }
             else if name == b"ImporteDR" { found.amount = d.amount(v) }
+            else if name == b"BaseDR" { found.base = micros(v) ?? 0 }
+            else if name == b"TasaOCuotaDR" { found.tax_rate = micros(v) }
+            else if name == b"TipoFactorDR" { found.is_exempt = v == b"Exento" }
         }
         .Payment => {
             if name == b"Monto" { found.amount = d.amount(v) }
@@ -383,6 +404,8 @@ fn settled(mut d: Doc, found: Values) {
     d.settling_equivalence = found.equivalence
     d.settling_vat = 0
     d.settling_held = 0
+    d.settling_base = 0
+    d.settling_zero = 0
     d.is_itemized = found.is_untaxed
 }
 
@@ -390,8 +413,21 @@ fn settled(mut d: Doc, found: Values) {
 fn settled_tax(mut d: Doc, tag: [u8], found: Values) {
     d.is_itemized = true
     if found.tax != TaxKind.Vat { return }
-    if tag == b"TrasladoDR" { d.settling_vat = d.settling_vat.saturating_add(found.amount) }
-    else { d.settling_held = d.settling_held.saturating_add(found.amount) }
+    if tag == b"TrasladoDR" {
+        d.settling_vat = d.settling_vat.saturating_add(found.amount)
+        let (taxed, zero) = found.bases()
+        d.settling_base = d.settling_base.saturating_add(taxed)
+        d.settling_zero = d.settling_zero.saturating_add(zero)
+    } else { d.settling_held = d.settling_held.saturating_add(found.amount) }
+}
+
+/// The base of a transferred VAT: what is taxed above 0%, and what is taxed at 0%.
+fn Values.bases(found: Values) -> (i64, i64) {
+    if found.is_exempt { return (0, 0) }
+    match found.tax_rate {
+        .Some(rate) => if rate > 0 { (found.base, 0) } else { (0, found.base) }
+        .None => (0, 0)
+    }
 }
 
 /// Reads the attributes of an opening tag.
@@ -404,7 +440,14 @@ fn open_tag(mut d: Doc, node: Node, token: xml.Token, buf: [u8]) {
     }
     match node {
         .Item => d.item_count += 1
-        .Tax => tax(mut d, tag, found.tax, found.amount)
+        .Tax => {
+            tax(mut d, tag, found.tax, found.amount)
+            if tag == b"Traslado" && found.tax == TaxKind.Vat {
+                let (taxed, zero) = found.bases()
+                d.vat_base = d.vat_base.saturating_add(taxed)
+                d.zero_base = d.zero_base.saturating_add(zero)
+            }
+        }
         .Payment => payment(mut d, found)
         .Settled => settled(mut d, found)
         .SettledTax => settled_tax(mut d, tag, found)
@@ -471,6 +514,7 @@ fn Doc.write(d: Doc, mut strings: std.bytes.Bytes, mut nums: [f64], row: u64) {
     field(mut strings, d.currency, false)
     field(mut strings, d.issuer, false)
     field(mut strings, d.issuer_name, false)
+    field(mut strings, d.issuer_regime, false)
     field(mut strings, d.receiver, false)
     field(mut strings, d.receiver_name, false)
     field(mut strings, d.cfdi_use, false)
@@ -497,6 +541,8 @@ fn Doc.write(d: Doc, mut strings: std.bytes.Bytes, mut nums: [f64], row: u64) {
     nums[at + 17] = d.paid.to_f64()
     nums[at + 18] = d.paid_vat.to_f64()
     nums[at + 19] = d.fuel_items.to_f64()
+    nums[at + 20] = d.vat_base.to_f64()
+    nums[at + 21] = d.zero_base.to_f64()
 }
 
 fn u32_at(data: [u8], i: u64) -> u64 {

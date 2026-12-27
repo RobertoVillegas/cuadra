@@ -505,21 +505,52 @@ progress::-moz-progress-bar {
   outline: none;
 }
 
-/* Open terms of the 69-B list */
-.deadlines {
+/* Something to decide, with its own figures */
+.callout {
   display: grid;
   gap: var(--space-xs);
-  margin-bottom: var(--space-xl);
   padding: var(--space-md) var(--space-lg) var(--space-lg);
-  border-top: var(--rule-bar) solid var(--color-accent);
+  border-top: var(--rule-bar) solid var(--color-ink);
   background: var(--color-plate);
 }
-.deadlines h3 {
+.callout :is(h2, h3) {
   max-width: none;
   font-family: var(--font-body);
   font-weight: 600;
   font-size: var(--text-lg);
   letter-spacing: 0;
+  line-height: 1.25;
+}
+.callout ul {
+  display: grid;
+  gap: var(--space-2xs);
+  max-width: 75ch;
+  margin: 0;
+  padding-left: 1.25em;
+}
+.callout .fine {
+  max-width: 100ch;
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+.flat-rate {
+  margin-bottom: var(--space-md);
+}
+.flat-rate table {
+  max-width: 46rem;
+}
+.flat-rate th:first-child {
+  white-space: normal;
+}
+.flat-rate .num {
+  padding-left: var(--space-md);
+  font-weight: 600;
+}
+
+/* Open terms of the 69-B list */
+.deadlines {
+  margin-bottom: var(--space-xl);
+  border-top-color: var(--color-accent);
 }
 /* Fixed, so a long name is cut instead of pushing the dates out. */
 .deadlines table {
@@ -549,11 +580,6 @@ progress::-moz-progress-bar {
 .deadlines thead th:nth-last-child(-n + 2) {
   padding-left: var(--space-lg);
   text-align: left;
-}
-.deadlines .fine {
-  max-width: 100ch;
-  font-size: var(--text-xs);
-  color: var(--color-muted);
 }
 
 /* VAT */
@@ -851,7 +877,7 @@ progress::-moz-progress-bar {
   }
 }
 @media (max-width: 60rem) {
-  .deadlines {
+  .callout {
     padding-inline: var(--space-md);
   }
   .deadlines table,
@@ -1046,6 +1072,16 @@ progress::-moz-progress-bar {
   }
 }
 @media (max-width: 40rem) {
+  .flat-rate :is(table, tbody, tr, th, td) {
+    display: block;
+  }
+  .flat-rate tr {
+    padding-block: var(--space-sm);
+  }
+  .flat-rate :is(th, td):is(:first-child, :last-child) {
+    padding: 0;
+    text-align: left;
+  }
   .risks,
   .risks tbody,
   .risks tr {

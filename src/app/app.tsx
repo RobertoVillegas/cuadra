@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import type { Standing } from "../data/blacklist.ts";
 import { openDeadlines } from "../data/deadline.ts";
+import { compareFlatRate, FLAT_RATE_YEAR, isResico } from "../data/flat-rate.ts";
 import { countDirections, months, owners, report } from "../data/summary.ts";
 import type { Filter } from "../data/summary.ts";
 import { vatByMonth } from "../data/vat.ts";
@@ -56,6 +57,11 @@ export function App() {
   );
   const current = useMemo(() => report(library, { me, direction, month }, blacklist), [library, me, direction, month, blacklist]);
   const vat = useMemo(() => vatByMonth(library, me, blacklist), [library, me, blacklist]);
+  /** Without the invoices received there's no telling what could be credited. */
+  const flatRate = useMemo(() => {
+    const canChoose = today.slice(0, 4) <= FLAT_RATE_YEAR && counts.received > 0 && isResico(invoices, me);
+    return canChoose ? compareFlatRate(vat.months, me) : null;
+  }, [today, counts, invoices, me, vat]);
   /** From every month: a term doesn't depend on the one being looked at. */
   const deadlines = useMemo(() => {
     const everything = report(library, { me, direction: "received", month: "" }, blacklist);
@@ -122,7 +128,7 @@ export function App() {
         isSample={isSample}
         onRestart={restart}
         onSources={addFiles}
-        onExport={() => void save({ report: current, statuses, months: vat.months, deadlines })}
+        onExport={() => void save({ report: current, statuses, months: vat.months, deadlines, hasFlatRate: flatRate !== null })}
       />
       <Alerts readError={error} hasExportError={hasExportError} />
 
@@ -172,6 +178,7 @@ export function App() {
                 counts={counts}
                 hasList={blacklist !== null}
                 hasMetadata={hasMetadata}
+                flatRate={flatRate}
                 onPick={(next) => change({ month: next })}
               />
             )}
