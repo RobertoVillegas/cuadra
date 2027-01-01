@@ -16,6 +16,7 @@
     "e2e": "playwright test",
     "bench": "node scripts/bench.ts",
     "engine": "bash scripts/build-engine.sh",
+    "og": "node scripts/og-image.ts",
     "blacklist": "node scripts/update-blacklist.ts",
     "check": "bun run format && bun run lint && bun run typecheck && bun run test && bun run build",
     "verify": "bun run check && bun run e2e"
