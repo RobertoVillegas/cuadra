@@ -56,7 +56,7 @@ Cuadra reconoce el régimen en tus facturas y compara las dos formas con tus úl
 - **Empresas:** el IVA que ya no se acredita quizá se pueda deducir del ISR (LISR 28, fracción XV). Te dice hasta cuánto sería, aparte.
 - **Facturas en riesgo:** cuentan de las dos maneras, acreditadas y sin acreditar.
 
-**¿Sin facturas a la mano?** La [calculadora](https://cuadra.robertovillegas.com/iva-7/) da una estimación con tres datos: cuánto cobras, cuánto de eso es a empresas que te retienen y cuánto IVA acreditas. Lo que escribes no sale de tu navegador.
+**¿Sin facturas a la mano?** La [calculadora](https://cuadra.robertovillegas.com/iva-7/) da una estimación con tres datos: cuánto te depositan las empresas que te retienen, cuánto los demás clientes y cuánto gastas con factura. También acepta los montos sin IVA. Lo que escribes no sale de tu navegador.
 
 ## Cómo se usa
 

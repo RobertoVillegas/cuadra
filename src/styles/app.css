@@ -573,6 +573,13 @@ progress::-moz-progress-bar {
   display: grid;
   gap: var(--space-lg);
 }
+.sums .segments label {
+  flex: 1;
+}
+.sums .segments label > span {
+  justify-content: center;
+  text-align: center;
+}
 .sums .callout {
   gap: var(--space-sm);
   margin: 0;

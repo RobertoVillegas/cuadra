@@ -135,29 +135,41 @@ test("the calculator answers with three figures and sends none", async ({ page }
   await page.goto("/");
   await page.getByRole("link", { name: "Calcúlalo con tres datos" }).click();
   await expect(page).toHaveURL(/\/iva-7\/$/);
-  const [collected, withheldOn, credited] = [
-    page.getByLabel(/Cuánto cobras/),
-    page.getByLabel(/te retienen IVA/),
-    page.getByLabel(/IVA acreditas/),
-  ];
+  const [withheld, others] = [page.getByLabel(/que te retienen IVA/), page.getByLabel(/demás clientes/)];
   const result = page.getByRole("region", { name: "Resultado" });
-  await collected.fill("100,000");
-  await withheldOn.fill("0");
-  await expect(result).toContainText("Llena los tres datos");
-  await credited.fill("3200");
-  await expect(result.getByRole("heading")).toHaveText("Te conviene el 7 %: pagarías $69,600 menos de IVA al año");
-  await expect(result).toContainText("Deja de convenirte si en el año acreditas $108,000 de IVA o más");
-  await credited.fill("12800");
-  await expect(result.getByRole("heading")).toHaveText("No te conviene el 7 %: pagarías $45,600 más de IVA al año");
-  await withheldOn.fill("100000");
-  await credited.fill("6000");
-  await expect(result.getByRole("heading")).toHaveText("No es claro si te conviene el 7 %");
-  await expect(result).toContainText("Depende de si puedes recuperar");
+  const heading = result.getByRole("heading");
 
-  await withheldOn.fill("100001");
-  await expect(page.getByText("No puede ser más de lo que cobras")).toBeVisible();
-  await expect(withheldOn).toHaveAttribute("aria-invalid", "true");
+  await withheld.fill("0");
+  await others.fill("116,000");
   await expect(result).toContainText("Llena los tres datos");
+  await page.getByLabel(/Cuánto gastas/).fill("23,200");
+  await expect(heading).toHaveText("Te conviene el 7 %: pagarías $69,600 menos de IVA al año");
+  await expect(result).toContainText("Deja de convenirte si en el año acreditas $108,000 de IVA o más");
+  await expect(result).toContainText("cobras unos $100,000 al mes antes de IVA y acreditas unos $3,200 de IVA");
+
+  // The other way of answering starts empty, and each one keeps its own.
+  await page.getByRole("radio", { name: "Montos sin IVA" }).check();
+  await expect(others).toHaveValue("");
+  await withheld.fill("0");
+  await others.fill("100000");
+  const credited = page.getByLabel(/IVA acreditas/);
+  await credited.fill("12800");
+  await expect(heading).toHaveText("No te conviene el 7 %: pagarías $45,600 más de IVA al año");
+  await withheld.fill("100000");
+  await others.fill("0");
+  await credited.fill("6000");
+  await expect(heading).toHaveText("No es claro si te conviene el 7 %");
+  await expect(result).toContainText("Depende de si puedes recuperar");
+  await withheld.fill("0");
+  await expect(result).toContainText("con 0 no hay nada que comparar");
+
+  await withheld.fill("100000,5");
+  await others.focus();
+  await expect(page.getByText("Escribe solo la cantidad")).toBeVisible();
+  await expect(withheld).toHaveAttribute("aria-invalid", "true");
+  await page.getByRole("radio", { name: "Lo que me depositan" }).check();
+  await expect(others).toHaveValue("116,000");
+  await expect(page.getByText("Escribe solo la cantidad")).toHaveCount(0);
   check();
 });
 
@@ -166,9 +178,9 @@ test("the calculator fits a phone, and goes away with the option", async ({ page
   await page.clock.setFixedTime(new Date(2027, 0, 10, 12));
   await page.goto("/iva-7/");
   for (const [label, value] of [
-    [/Cuánto cobras/, "9,999,999"],
-    [/te retienen IVA/, "9,999,999"],
-    [/IVA acreditas/, "0"],
+    [/que te retienen IVA/, "9,999,999"],
+    [/demás clientes/, "9,999,999"],
+    [/Cuánto gastas/, "0"],
   ] as const) {
     await page.getByLabel(label).fill(value);
   }
