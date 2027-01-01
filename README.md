@@ -47,7 +47,7 @@ Es una estimación para revisar, no para presentar tal cual.
 
 ### ¿Te conviene el IVA al 7 %?
 
-En 2027, quien está en RESICO puede pagar el 7 % de lo que cobra en vez del IVA de siempre, sin acreditar el de sus gastos (Ley de Ingresos 2027, artículo 25, fracción XVIII). Se elige al inicio del año y no se puede cambiar hasta que termina.
+En 2027, quien está en RESICO puede pagar el 7 % de lo que cobra en vez del IVA de siempre, sin acreditar el de sus gastos (Ley de Ingresos 2027, artículo 25, fracción XVIII; RMF 2027, reglas 3.13.38 y 3.13.39). Se elige al inicio del año y no se puede cambiar hasta que termina.
 
 Cuadra reconoce el régimen en tus facturas y compara las dos formas con tus últimos 12 meses. Donde la ley no es clara, calcula el mejor y el peor caso, y solo da una respuesta si los dos coinciden:
 

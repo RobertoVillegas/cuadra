@@ -17,8 +17,8 @@ const MONDAY_HOLIDAYS = new Map([
   [11, 3],
 ]);
 /**
- * Vacations and days off published by the SAT, first and last day included: RMF rule 2.1.6 (DOF 2025-12-28 and its
- * changes, the last one on 2026-12-17). When one is missing here the real term ends later than what we say, never earlier.
+ * Vacations and days off published by the SAT, first and last day included: RMF rule 2.1.6 (for 2026, with its
+ * changes up to 2026-12-17; for 2027, DOF 2026-12-29, still without the summer and winter vacations). When one is missing here the real term ends later than what we say, never earlier.
  */
 const SAT_DAYS_OFF: ReadonlyArray<readonly [first: string, last: string]> = [
   ["2025-12-18", "2026-01-02"],
@@ -26,6 +26,7 @@ const SAT_DAYS_OFF: ReadonlyArray<readonly [first: string, last: string]> = [
   ["2026-07-20", "2026-07-31"],
   ["2026-11-02", "2026-11-02"],
   ["2026-12-18", "2027-01-04"],
+  ["2027-03-25", "2027-03-26"],
 ];
 
 const addDays = (date: string, days: number): string => new Date(Date.parse(date) + days * DAY_MS).toISOString().slice(0, 10);

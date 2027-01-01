@@ -61,6 +61,22 @@ describe("the usual VAT against the 7%", () => {
     expect(compareFlatRate(months, PERSON)?.incomeTaxRelief).toBe(0);
   });
 
+  it.each([
+    [600_000, 36_000, 60_000, 42_000],
+    [600_000, 60_000, 36_000, 42_000],
+    [100_000, 4000, 12_000, 7000],
+    [100_000, 12_000, 4000, 7000],
+  ])("gets the known result for %d collected and %d credited", (base, credited, usual, flat) => {
+    const found = compare(month(base, credited));
+    expect([found.usual.low, found.flat.low]).toEqual([cents(usual), cents(flat)]);
+  });
+
+  it("is preliminary until there are 12 months", () => {
+    const year = Array.from({ length: 12 }, (_, i) => month(100, 0, {}, `2026-${String(i + 1).padStart(2, "0")}`));
+    expect(compare(...year).doubts).toEqual([]);
+    expect(compare(...year.slice(1)).doubts).toEqual(["partial"]);
+  });
+
   it("only looks at the last 12 months", () => {
     const { first, last, base } = compare(month(500, 0, {}, "2025-12"), month(100, 0, {}, "2026-01"), month(100, 0, {}, "2026-12"));
     expect([first, last, base]).toEqual(["2026-01", "2026-12", 20_000]);
@@ -81,7 +97,7 @@ describe("what the law leaves open", () => {
 
   it("still answers when the 7% wins in the worst case", () => {
     const { best, difference, doubts } = compare(month(100_000, 2000, WITHHELD));
-    expect([best, difference.low, doubts]).toEqual(["flat", 333_300, ["withheld"]]);
+    expect([best, difference.low, doubts]).toEqual(["flat", 333_300, ["partial", "withheld"]]);
   });
 
   it("doesn't answer when it depends on that", () => {
@@ -92,16 +108,16 @@ describe("what the law leaves open", () => {
     const sales = { zeroBase: 5_000_000 };
     expect(flatDue(month(100_000, 0, sales))).toEqual({ low: 700_000, high: 1_050_000 });
     expect(compare(month(100_000, 1000, sales)).best).toBe("flat");
-    expect(compare(month(100_000, 7000, sales))).toMatchObject({ best: "unclear", doubts: ["zeroRate"] });
+    expect(compare(month(100_000, 7000, sales))).toMatchObject({ best: "unclear", doubts: ["partial", "zeroRate"] });
   });
 
   it("depends on the invoices at risk when they tip the balance", () => {
     expect(compare(month(100_000, 12_000, { atRisk: 100_000 })).best).toBe("usual");
-    expect(compare(month(100_000, 12_000, { atRisk: 900_000 }))).toMatchObject({ best: "unclear", doubts: ["risk"] });
+    expect(compare(month(100_000, 12_000, { atRisk: 900_000 }))).toMatchObject({ best: "unclear", doubts: ["partial", "risk"] });
   });
 
   it("never answers for the border's 8%, nor when the base is missing", () => {
-    expect(compare(month(100_000, 0, { charged: 800_000 }))).toMatchObject({ best: "unclear", doubts: ["border"] });
+    expect(compare(month(100_000, 0, { charged: 800_000 }))).toMatchObject({ best: "unclear", doubts: ["partial", "border"] });
     expect(compare(month(100_000, 0, { base: 0 })).best).toBe("unclear");
   });
 });

@@ -15,6 +15,10 @@ describe("terms set in working days", () => {
     expect(termFrom(published)).toEqual(term);
   });
 
+  it("skips the days off the SAT published for 2027", () => {
+    expect(endOfTerm("2027-03-24", 1, { skipsSatDaysOff: true })).toBe("2027-03-29");
+  });
+
   it("stops during the SAT's vacations, except to file returns", () => {
     expect(endOfTerm("2026-12-15", 10, { skipsSatDaysOff: true })).toBe("2027-01-14");
     expect(endOfTerm("2026-12-15", 10, { skipsSatDaysOff: false })).toBe("2026-12-30");
