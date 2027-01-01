@@ -3,11 +3,12 @@ import { estimate, fromDeposits, parsePesos } from "../data/estimate.ts";
 import type { AverageMonth, Estimate } from "../data/estimate.ts";
 import { FLAT_RATE_YEAR } from "../data/flat-rate.ts";
 import { HowToChoose, pesos } from "./flat-rate.tsx";
+import { HelpTip } from "./help-tip.tsx";
 
 type Mode = "deposits" | "beforeVat";
 type FieldId = "withheld" | "others" | "expenses";
 type Answers = Record<FieldId, string>;
-type Field = { id: FieldId; label: string; hint: string };
+type Field = { id: FieldId; label: string; hint: string; helpName: string; help: string; example: string };
 
 const MODES: ReadonlyArray<{ id: Mode; name: string; fields: ReadonlyArray<Field> }> = [
   {
@@ -18,16 +19,26 @@ const MODES: ReadonlyArray<{ id: Mode; name: string; fields: ReadonlyArray<Field
         id: "withheld",
         label: "¿Cuánto te depositan al mes las empresas que te retienen IVA?",
         hint: "El promedio de lo que cae en tu cuenta. Si nadie te retiene, pon 0.",
+        helpName: "Ayuda sobre retenciones",
+        help: "Pasa cuando eres persona física y le cobras honorarios, comisiones o renta a una empresa: te paga menos que el total de la factura y le entrega el resto al SAT.",
+        example:
+          "facturas $10,000 más IVA y te depositan $10,408.33, porque te retienen $1,066.67 de IVA y $125 de ISR. Escribe 10,408.33.",
       },
       {
         id: "others",
         label: "¿Cuánto te depositan los demás clientes?",
         hint: "Los que te pagan la factura completa. Si no tienes, pon 0.",
+        helpName: "Ayuda sobre quien no retiene",
+        help: "Las personas físicas, y las empresas que no te retienen. No cuentes préstamos ni traspasos entre tus cuentas.",
+        example: "facturas $1,000 más IVA y te depositan $1,160. Escribe 1,160.",
       },
       {
         id: "expenses",
         label: "¿Cuánto gastas al mes en compras con factura, con IVA?",
         hint: "Solo los gastos de tu actividad. Si no tienes, pon 0.",
+        helpName: "Ayuda sobre gastos",
+        help: "Por ejemplo internet, software, equipo o la renta de tu local. No cuentes lo que no lleva IVA, como los sueldos.",
+        example: "pagas $580 de internet y $1,160 de software. Escribe 1,740.",
       },
     ],
   },
@@ -39,12 +50,25 @@ const MODES: ReadonlyArray<{ id: Mode; name: string; fields: ReadonlyArray<Field
         id: "withheld",
         label: "¿Cuánto cobras al mes, sin IVA, a empresas que te retienen IVA?",
         hint: "El promedio de lo que de verdad te pagan, no de lo que facturas. Si nadie te retiene, pon 0.",
+        helpName: "Ayuda sobre retenciones",
+        help: "Es el subtotal de las facturas en las que aparece IVA retenido. Pasa cuando eres persona física y le cobras honorarios, comisiones o renta a una empresa.",
+        example: "la factura dice subtotal $10,000, IVA $1,600 e IVA retenido $1,066.67. Escribe 10,000.",
       },
-      { id: "others", label: "¿Cuánto cobras a los demás clientes, sin IVA?", hint: "Si no tienes, pon 0." },
+      {
+        id: "others",
+        label: "¿Cuánto cobras a los demás clientes, sin IVA?",
+        hint: "Si no tienes, pon 0.",
+        helpName: "Ayuda sobre quien no retiene",
+        help: "Es el subtotal de las facturas en las que no aparece IVA retenido.",
+        example: "la factura dice subtotal $1,000, IVA $160 y total $1,160. Escribe 1,000.",
+      },
       {
         id: "expenses",
         label: "¿Cuánto IVA acreditas de tus gastos al mes?",
         hint: "Solo el IVA: en una compra de $1,160 son $160. Si no acreditas nada, pon 0.",
+        helpName: "Ayuda sobre gastos",
+        help: "Es el IVA que aparece en las facturas de lo que compras para tu actividad, como internet, software o equipo.",
+        example: "pagas $580 de internet y $1,160 de software, que llevan $80 y $160 de IVA. Escribe 240.",
       },
     ],
   },
@@ -168,11 +192,19 @@ export function Calculator() {
                 ))}
               </div>
             </fieldset>
-            {fields.map(({ id, label, hint }) => {
+            {fields.map(({ id, label, hint, helpName, help, example }) => {
               const isProblem = visited.has(`${mode} ${id}`) && isWrong(answers[id]);
               return (
                 <div className="field" key={id}>
-                  <label htmlFor={id}>{label}</label>
+                  <div className="asked">
+                    <label htmlFor={id}>{label}</label>
+                    <HelpTip key={mode} id={`${id}-help`} name={helpName}>
+                      <p>{help}</p>
+                      <p>
+                        <strong>Ejemplo:</strong> {example}
+                      </p>
+                    </HelpTip>
+                  </div>
                   <div className="amount">
                     <span aria-hidden="true">$</span>
                     <input
