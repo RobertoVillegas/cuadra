@@ -129,6 +129,60 @@ test("tells someone in RESICO whether the 7% VAT would have cost less", async ({
   await expect(panel).toHaveCount(0);
 });
 
+test("the calculator answers with three figures and sends none", async ({ page }) => {
+  const check = watch(page);
+  await page.clock.setFixedTime(new Date(2027, 0, 10, 12));
+  await page.goto("/");
+  await page.getByRole("link", { name: "Calcúlalo con tres datos" }).click();
+  await expect(page).toHaveURL(/\/iva-7\/$/);
+  const [collected, withheldOn, credited] = [
+    page.getByLabel(/Cuánto cobras/),
+    page.getByLabel(/te retienen IVA/),
+    page.getByLabel(/IVA acreditas/),
+  ];
+  const result = page.getByRole("region", { name: "Resultado" });
+  await collected.fill("100,000");
+  await withheldOn.fill("0");
+  await expect(result).toContainText("Llena los tres datos");
+  await credited.fill("3200");
+  await expect(result.getByRole("heading")).toHaveText("Te conviene el 7 %: pagarías $69,600 menos de IVA al año");
+  await expect(result).toContainText("Deja de convenirte si en el año acreditas $108,000 de IVA o más");
+  await credited.fill("12800");
+  await expect(result.getByRole("heading")).toHaveText("No te conviene el 7 %: pagarías $45,600 más de IVA al año");
+  await withheldOn.fill("100000");
+  await credited.fill("6000");
+  await expect(result.getByRole("heading")).toHaveText("No es claro si te conviene el 7 %");
+  await expect(result).toContainText("Depende de si puedes recuperar");
+
+  await withheldOn.fill("100001");
+  await expect(page.getByText("No puede ser más de lo que cobras")).toBeVisible();
+  await expect(withheldOn).toHaveAttribute("aria-invalid", "true");
+  await expect(result).toContainText("Llena los tres datos");
+  check();
+});
+
+test("the calculator fits a phone, and goes away with the option", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.clock.setFixedTime(new Date(2027, 0, 10, 12));
+  await page.goto("/iva-7/");
+  for (const [label, value] of [
+    [/Cuánto cobras/, "9,999,999"],
+    [/te retienen IVA/, "9,999,999"],
+    [/IVA acreditas/, "0"],
+  ] as const) {
+    await page.getByLabel(label).fill(value);
+  }
+  await expect(page.getByRole("heading", { level: 2 })).toContainText("Te conviene");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+  await page.clock.setFixedTime(new Date(2028, 0, 1, 12));
+  await page.goto("/iva-7/");
+  await expect(page.getByText("Esta opción era solo para 2027")).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Calcúlalo con tres datos" })).toHaveCount(0);
+});
+
 test("changing what the tab shows goes back to its start", async ({ page }) => {
   await openSample(page);
   await page.getByRole("tab", { name: /Facturas/ }).click();

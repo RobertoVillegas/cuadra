@@ -4,7 +4,7 @@ import { wholePesos } from "../data/invoice.ts";
 import type { VatMonth } from "../data/vat.ts";
 import { monthName } from "../data/words.ts";
 
-const pesos = (cents: number) => `${cents < 0 ? "−" : ""}$${wholePesos(Math.abs(cents))}`;
+export const pesos = (cents: number) => `${cents < 0 ? "−" : ""}$${wholePesos(Math.abs(cents))}`;
 const range = ({ low, high }: Range) => (pesos(low) === pesos(high) ? pesos(low) : `${pesos(low)} a ${pesos(high)}`);
 const percent = (fraction: number) => `${(fraction * 100).toFixed(1).replace(/\.0$/, "")} %`;
 
@@ -16,6 +16,15 @@ const DOUBT: Record<Doubt, string> = {
   withheld: "Hubo meses en que te retuvieron más del 7 %, y la ley no dice si ese excedente se recupera.",
   risk: "Lo que pagas como hasta ahora depende de si puedes acreditar las facturas en riesgo.",
 };
+
+/** What choosing it takes, and what the rules leave open about it. */
+export const HowToChoose = () => (
+  <>
+    Si la eliges, no puedes cambiarla durante el año. Se elige respondiendo «SI» a la pregunta del IVA al 7 % en tu declaración de ISR de
+    RESICO. La ley también pide un aviso dentro de los 30 días siguientes a tu primer cobro, y las reglas no dicen si esa respuesta lo
+    sustituye: confírmalo.
+  </>
+);
 
 /** The VAT alone says no, but what a company saves in income tax could make up for it. */
 const mayPayOff = ({ best, difference, incomeTaxRelief }: FlatRate) => best === "usual" && incomeTaxRelief > difference.low;
@@ -80,11 +89,9 @@ export function FlatRatePanel({ flatRate }: { flatRate: FlatRate }) {
         </ul>
       )}
       <p className="fine">
-        Si la eliges, no puedes cambiarla durante el año. Se elige respondiendo «SI» a la pregunta del IVA al 7 % en tu declaración de ISR
-        de RESICO. La ley también pide un aviso dentro de los 30 días siguientes a tu primer cobro, y las reglas no dicen si esa respuesta
-        lo sustituye: confírmalo. El IVA de equipo o inversiones que compres tampoco se acredita. Es una estimación con lo que ya pasó:
-        decídelo con tu contador. (Ley de Ingresos {FLAT_RATE_YEAR}, artículo 25, fracción XVIII; RMF 2027, reglas 3.13.38 y 3.13.39; LISR
-        28, fracción XV)
+        <HowToChoose /> El IVA de equipo o inversiones que compres tampoco se acredita. Es una estimación con lo que ya pasó: decídelo con
+        tu contador. (Ley de Ingresos {FLAT_RATE_YEAR}, artículo 25, fracción XVIII; RMF 2027, reglas 3.13.38 y 3.13.39; LISR 28, fracción
+        XV)
       </p>
     </section>
   );

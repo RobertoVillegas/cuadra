@@ -8,7 +8,7 @@ import type { VatMonth } from "./vat.ts";
 
 export const FLAT_RATE_YEAR = "2027";
 const FLAT_RATE = 0.07;
-const USUAL_RATE = 0.16;
+export const USUAL_RATE = 0.16;
 /** "Régimen Simplificado de Confianza", for people and for companies. */
 const RESICO = "626";
 const MONTHS_COMPARED = 12;

@@ -21,7 +21,7 @@ const HEADERS = {
 };
 
 // `no-transform` keeps Cloudflare from adding its analytics script to the page.
-const PAGE = "/\n  Cache-Control: public, max-age=0, must-revalidate, no-transform";
+const PAGES = ["/", "/iva-7/"].map((path) => `${path}\n  Cache-Control: public, max-age=0, must-revalidate, no-transform`).join("\n");
 
 /** The policy goes in the HTML and in `_headers`: workers don't inherit the one in the HTML, they need the server's. */
 const policy = (): Plugin => ({
@@ -35,7 +35,7 @@ const policy = (): Plugin => ({
     this.emitFile({
       type: "asset",
       fileName: "_headers",
-      source: `/*\n${lines.join("\n")}\n${PAGE}\n/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n`,
+      source: `/*\n${lines.join("\n")}\n${PAGES}\n/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n`,
     });
   },
 });
@@ -43,7 +43,7 @@ const policy = (): Plugin => ({
 export default defineConfig({
   plugins: [react(), policy()],
   // No inlined files: the policy doesn't allow `data:`.
-  build: { assetsInlineLimit: 0 },
+  build: { assetsInlineLimit: 0, rolldownOptions: { input: ["index.html", "iva-7/index.html"] } },
   worker: { format: "es" },
   server: { port: 3220, strictPort: true },
   preview: { port: 3221, strictPort: true, headers: HEADERS },
