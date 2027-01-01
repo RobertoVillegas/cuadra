@@ -1,41 +1,67 @@
 import { useState } from "react";
-import { estimate, parsePesos } from "../data/estimate.ts";
-import type { Estimate } from "../data/estimate.ts";
+import { estimate, fromDeposits, parsePesos } from "../data/estimate.ts";
+import type { AverageMonth, Estimate } from "../data/estimate.ts";
 import { FLAT_RATE_YEAR } from "../data/flat-rate.ts";
 import { HowToChoose, pesos } from "./flat-rate.tsx";
 
-const FIELDS = [
-  { id: "collected", label: "¿Cuánto cobras al mes, sin IVA?", hint: "El promedio de lo que de verdad te pagan, no de lo que facturas." },
-  {
-    id: "withheldOn",
-    label: "De eso, ¿cuánto te pagan empresas que te retienen IVA?",
-    hint: "También sin IVA. Lo ves en tus facturas como IVA retenido. Si nadie te retiene, pon 0.",
-  },
-  {
-    id: "credited",
-    label: "¿Cuánto IVA acreditas de tus gastos al mes?",
-    hint: "Solo el IVA: en una compra de $1,160 son $160. Si no acreditas nada, pon 0.",
-  },
-] as const;
-type FieldId = (typeof FIELDS)[number]["id"];
+type Mode = "deposits" | "beforeVat";
+type FieldId = "withheld" | "others" | "expenses";
 type Answers = Record<FieldId, string>;
+type Field = { id: FieldId; label: string; hint: string };
 
-function problemOf(id: FieldId, answers: Answers): string | null {
-  const amount = parsePesos(answers[id]);
-  if (amount === null) {
-    return answers[id].trim() ? "Escribe solo la cantidad, como 25,000 o 25000.50." : null;
-  }
-  if (id === "collected" && amount === 0) {
-    return "Tiene que ser mayor a 0.";
-  }
-  const collected = parsePesos(answers.collected);
-  return id === "withheldOn" && collected && amount > collected ? "No puede ser más de lo que cobras en total." : null;
-}
+const MODES: ReadonlyArray<{ id: Mode; name: string; fields: ReadonlyArray<Field> }> = [
+  {
+    id: "deposits",
+    name: "Lo que me depositan",
+    fields: [
+      {
+        id: "withheld",
+        label: "¿Cuánto te depositan al mes las empresas que te retienen IVA?",
+        hint: "El promedio de lo que cae en tu cuenta. Si nadie te retiene, pon 0.",
+      },
+      {
+        id: "others",
+        label: "¿Cuánto te depositan los demás clientes?",
+        hint: "Los que te pagan la factura completa. Si no tienes, pon 0.",
+      },
+      {
+        id: "expenses",
+        label: "¿Cuánto gastas al mes en compras con factura, con IVA?",
+        hint: "Solo los gastos de tu actividad. Si no tienes, pon 0.",
+      },
+    ],
+  },
+  {
+    id: "beforeVat",
+    name: "Montos sin IVA",
+    fields: [
+      {
+        id: "withheld",
+        label: "¿Cuánto cobras al mes, sin IVA, a empresas que te retienen IVA?",
+        hint: "El promedio de lo que de verdad te pagan, no de lo que facturas. Si nadie te retiene, pon 0.",
+      },
+      { id: "others", label: "¿Cuánto cobras a los demás clientes, sin IVA?", hint: "Si no tienes, pon 0." },
+      {
+        id: "expenses",
+        label: "¿Cuánto IVA acreditas de tus gastos al mes?",
+        hint: "Solo el IVA: en una compra de $1,160 son $160. Si no acreditas nada, pon 0.",
+      },
+    ],
+  },
+];
+const EMPTY: Answers = { withheld: "", others: "", expenses: "" };
 
-function estimateFrom(answers: Answers): Estimate | null {
-  const [collected, withheldOn, credited] = [parsePesos(answers.collected), parsePesos(answers.withheldOn), parsePesos(answers.credited)];
-  const isReady = collected !== null && withheldOn !== null && credited !== null && FIELDS.every(({ id }) => !problemOf(id, answers));
-  return isReady ? estimate({ collected, withheldOn, credited }) : null;
+const isWrong = (text: string) => text.trim() !== "" && parsePesos(text) === null;
+
+/** `null` until the three answers are there. */
+function monthFrom(mode: Mode, answers: Answers): AverageMonth | null {
+  const [withheld, others, expenses] = [parsePesos(answers.withheld), parsePesos(answers.others), parsePesos(answers.expenses)];
+  if (withheld === null || others === null || expenses === null) {
+    return null;
+  }
+  return mode === "deposits"
+    ? fromDeposits({ withheld, others, spent: expenses })
+    : { collected: withheld + others, withheldOn: withheld, credited: expenses };
 }
 
 /** Below zero it isn't paid: it's in your favor. */
@@ -102,11 +128,16 @@ function Result({ result }: { result: Estimate }) {
 
 /** A page of its own, to be shared: whether the 7% pays off, without any invoices. */
 export function Calculator() {
-  const [answers, setAnswers] = useState<Answers>({ collected: "", withheldOn: "", credited: "" });
+  const [mode, setMode] = useState<Mode>("deposits");
+  /** Each way of answering keeps its own: the same figure means something else in the other. */
+  const [allAnswers, setAllAnswers] = useState<Record<Mode, Answers>>({ deposits: EMPTY, beforeVat: EMPTY });
   /** Nobody is corrected while still typing for the first time. */
-  const [visited, setVisited] = useState<ReadonlySet<FieldId>>(new Set());
+  const [visited, setVisited] = useState<ReadonlySet<string>>(new Set());
   const [isOver] = useState(() => String(new Date().getFullYear()) > FLAT_RATE_YEAR);
-  const result = estimateFrom(answers);
+  const answers = allAnswers[mode];
+  const fields = MODES.find(({ id }) => id === mode)?.fields ?? [];
+  const month = monthFrom(mode, answers);
+  const result = month && estimate(month);
   return (
     <>
       <header className="top container">
@@ -126,8 +157,19 @@ export function Calculator() {
         </div>
         <div className="sums">
           <form onSubmit={(event) => event.preventDefault()} noValidate>
-            {FIELDS.map(({ id, label, hint }) => {
-              const problem = visited.has(id) ? problemOf(id, answers) : null;
+            <fieldset className="field">
+              <legend>¿Qué montos tienes a la mano?</legend>
+              <div className="segments">
+                {MODES.map(({ id, name }) => (
+                  <label key={id}>
+                    <input type="radio" name="mode" checked={mode === id} onChange={() => setMode(id)} />
+                    <span>{name}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            {fields.map(({ id, label, hint }) => {
+              const isProblem = visited.has(`${mode} ${id}`) && isWrong(answers[id]);
               return (
                 <div className="field" key={id}>
                   <label htmlFor={id}>{label}</label>
@@ -140,15 +182,15 @@ export function Calculator() {
                       inputMode="decimal"
                       autoComplete="off"
                       value={answers[id]}
-                      aria-invalid={problem !== null}
-                      aria-describedby={problem ? `${id}-problem ${id}-hint` : `${id}-hint`}
-                      onChange={({ target }) => setAnswers({ ...answers, [id]: target.value })}
-                      onBlur={() => answers[id] && setVisited(new Set([...visited, id]))}
+                      aria-invalid={isProblem}
+                      aria-describedby={isProblem ? `${id}-problem ${id}-hint` : `${id}-hint`}
+                      onChange={({ target }) => setAllAnswers({ ...allAnswers, [mode]: { ...answers, [id]: target.value } })}
+                      onBlur={() => answers[id] && setVisited(new Set([...visited, `${mode} ${id}`]))}
                     />
                   </div>
-                  {problem && (
+                  {isProblem && (
                     <p className="problem" id={`${id}-problem`}>
-                      {problem}
+                      Escribe solo la cantidad, como 25,000 o 25000.50.
                     </p>
                   )}
                   <p className="hint" id={`${id}-hint`}>
@@ -159,7 +201,20 @@ export function Calculator() {
             })}
           </form>
           <section className="callout flat-rate" aria-label="Resultado" aria-live="polite">
-            {result ? <Result result={result} /> : <p>Llena los tres datos y aquí sale cuánto pagarías de cada forma.</p>}
+            {result && <Result result={result} />}
+            {result && month && mode === "deposits" && (
+              <p>
+                Según tus depósitos, cobras unos {pesos(month.collected)} al mes antes de IVA y acreditas unos {pesos(month.credited)} de
+                IVA.
+              </p>
+            )}
+            {!result && (
+              <p>
+                {month
+                  ? "Pon cuánto te pagan al mes: con 0 no hay nada que comparar."
+                  : "Llena los tres datos y aquí sale cuánto pagarías de cada forma."}
+              </p>
+            )}
           </section>
         </div>
         <div className="notes">
@@ -172,8 +227,9 @@ export function Calculator() {
           </p>
           <p>
             Es una estimación: supone que todos los meses son iguales y que todo lo que cobras lleva IVA al 16 %. No sirve si vendes a tasa
-            0 % o usas el 8 % de la frontera. Si eres una empresa, el IVA que dejes de acreditar quizá se pueda deducir del ISR, y eso no
-            está en la cuenta. Decídelo con tu contador.
+            0 % o usas el 8 % de la frontera. Lo que te depositan se convierte como si fueras persona física: te retienen dos terceras
+            partes del IVA y 1.25 % de ISR. Si eres una empresa, usa «Montos sin IVA»; además, el IVA que dejes de acreditar quizá se pueda
+            deducir del ISR, y eso no está en la cuenta. Decídelo con tu contador.
           </p>
           <p>Ley de Ingresos {FLAT_RATE_YEAR}, artículo 25, fracción XVIII; RMF 2027, reglas 3.13.38 y 3.13.39.</p>
         </div>

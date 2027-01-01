@@ -5,6 +5,11 @@ import type { FlatRate } from "./flat-rate.ts";
 
 /** What companies withhold from a person for their services (LIVA 1-A and article 3 of its regulations). */
 const WITHHELD_SHARE = 2 / 3;
+/** Income tax companies withhold from people in RESICO (LISR 113-J). */
+const INCOME_TAX_WITHHELD = 0.0125;
+/** What lands in the bank for each peso charged before VAT. */
+const DEPOSITED = 1 + USUAL_RATE;
+const DEPOSITED_AFTER_WITHHOLDING = DEPOSITED - USUAL_RATE * WITHHELD_SHARE - INCOME_TAX_WITHHELD;
 const MONTHS = 12;
 
 /** An average month, in cents. */
@@ -24,6 +29,26 @@ export type Estimate = Pick<FlatRate, "best" | "difference" | "usual" | "flat"> 
   /** What would be withheld in the year beyond the 7%. Nobody knows if it can be recovered. */
   excess: number;
 };
+
+/** An average month as seen in the bank, in cents. */
+export type Deposits = {
+  /** From companies that withhold VAT and income tax. */
+  withheld: number;
+  /** From everyone else. */
+  others: number;
+  /** Spent with an invoice, VAT included. All of it is taken at 16%: if some isn't, the 7% looks worse than it is, never better. */
+  spent: number;
+};
+
+/** Only for people: nobody withholds income tax from a company in RESICO. */
+export function fromDeposits({ withheld, others, spent }: Deposits): AverageMonth {
+  const withheldOn = Math.round(withheld / DEPOSITED_AFTER_WITHHOLDING);
+  return {
+    collected: withheldOn + Math.round(others / DEPOSITED),
+    withheldOn,
+    credited: Math.round((spent / DEPOSITED) * USUAL_RATE),
+  };
+}
 
 /** `null` when nothing is collected. */
 export function estimate({ collected, withheldOn, credited }: AverageMonth): Estimate | null {

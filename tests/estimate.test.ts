@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimate, parsePesos } from "../src/data/estimate.ts";
+import { estimate, fromDeposits, parsePesos } from "../src/data/estimate.ts";
 import type { Estimate } from "../src/data/estimate.ts";
 
 /** An average month, in pesos. */
@@ -50,6 +50,21 @@ describe("an average month, for a whole year", () => {
 
   it("has nothing to say without income", () => {
     expect(estimate({ collected: 0, withheldOn: 0, credited: 100 })).toBeNull();
+  });
+});
+
+describe("what lands in the bank", () => {
+  it("is taken back to what was charged before VAT", () => {
+    // 100,000 + 16,000 of VAT − 10,666.67 and 1,250 withheld = 104,083.33. Without withholding, 116,000.
+    expect(fromDeposits({ withheld: 10_408_333, others: 11_600_000, spent: 1_160_000 })).toEqual({
+      collected: 20_000_000,
+      withheldOn: 10_000_000,
+      credited: 160_000,
+    });
+  });
+
+  it("is zero when there's nothing", () => {
+    expect(fromDeposits({ withheld: 0, others: 0, spent: 0 })).toEqual({ collected: 0, withheldOn: 0, credited: 0 });
   });
 });
 
