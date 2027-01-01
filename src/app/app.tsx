@@ -57,11 +57,12 @@ export function App() {
   );
   const current = useMemo(() => report(library, { me, direction, month }, blacklist), [library, me, direction, month, blacklist]);
   const vat = useMemo(() => vatByMonth(library, me, blacklist), [library, me, blacklist]);
+  const isFlatRateOpen = today.slice(0, 4) <= FLAT_RATE_YEAR;
   /** Without the invoices received there's no telling what could be credited. */
   const flatRate = useMemo(() => {
-    const canChoose = today.slice(0, 4) <= FLAT_RATE_YEAR && counts.received > 0 && isResico(invoices, me);
+    const canChoose = isFlatRateOpen && counts.received > 0 && isResico(invoices, me);
     return canChoose ? compareFlatRate(vat.months, me) : null;
-  }, [today, counts, invoices, me, vat]);
+  }, [isFlatRateOpen, counts, invoices, me, vat]);
   /** From every month: a term doesn't depend on the one being looked at. */
   const deadlines = useMemo(() => {
     const everything = report(library, { me, direction: "received", month: "" }, blacklist);
@@ -132,7 +133,9 @@ export function App() {
       />
       <Alerts readError={error} hasExportError={hasExportError} />
 
-      {!hasInvoices && !isUseless && <Welcome list={list} progress={progress} onSources={addFiles} onSample={() => void openSample()} />}
+      {!hasInvoices && !isUseless && (
+        <Welcome list={list} progress={progress} hasFlatRate={isFlatRateOpen} onSources={addFiles} onSample={() => void openSample()} />
+      )}
       {isUseless && (
         <main className="container desk">
           <div className="none">

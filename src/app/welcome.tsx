@@ -1,3 +1,4 @@
+import { FLAT_RATE_YEAR } from "../data/flat-rate.ts";
 import { count, longDate } from "../data/words.ts";
 import type { Progress, Source } from "../reader/collect.ts";
 import { FileButton } from "./file-button.tsx";
@@ -33,11 +34,13 @@ type Props = {
   list: BlacklistState;
   /** While the first files are being read. */
   progress: Progress | null;
+  /** While the 7% VAT can still be chosen. */
+  hasFlatRate: boolean;
   onSources: (sources: Array<Source>) => void;
   onSample: () => void;
 };
 
-export function Welcome({ list, progress, onSources, onSample }: Props) {
+export function Welcome({ list, progress, hasFlatRate, onSources, onSample }: Props) {
   return (
     <main className="welcome container">
       <div className="slot">
@@ -60,6 +63,15 @@ export function Welcome({ list, progress, onSources, onSample }: Props) {
         </div>
         <Sources />
       </div>
+      {hasFlatRate && (
+        <section className="callout" aria-labelledby="flat-rate-link">
+          <h2 id="flat-rate-link">¿Estás en RESICO? Ve si te conviene el IVA al 7 %</h2>
+          <p>
+            Es una opción nueva de {FLAT_RATE_YEAR} y se elige para todo el año. <a href="/iva-7/">Calcúlalo con tres datos</a>, sin
+            facturas.
+          </p>
+        </section>
+      )}
       <dl className="facts">
         <div>
           <dt>Nada sale de tu equipo</dt>

@@ -88,7 +88,7 @@ body {
   }
 }
 select,
-input[type="search"] {
+input:is([type="search"], [type="text"]) {
   min-height: 36px;
   width: 100%;
   padding: 0 var(--space-sm);
@@ -113,12 +113,12 @@ select {
   cursor: pointer;
 }
 select:focus-visible,
-input[type="search"]:focus-visible {
+input:is([type="search"], [type="text"]):focus-visible {
   outline-color: var(--color-focus);
 }
 @media (hover: hover) {
   select:hover,
-  input[type="search"]:hover {
+  input:is([type="search"], [type="text"]):hover {
     background-color: var(--color-paper-2);
   }
 }
@@ -256,6 +256,9 @@ progress::-moz-progress-bar {
 }
 .slot .lead {
   font-size: var(--text-lg);
+}
+.welcome .callout {
+  font-size: var(--text-md);
 }
 .facts {
   display: grid;
@@ -547,6 +550,61 @@ progress::-moz-progress-bar {
   font-weight: 600;
 }
 
+/* The 7% VAT calculator */
+.calculator {
+  display: grid;
+  gap: var(--space-xl);
+  padding-block: var(--space-lg) var(--space-3xl);
+  font-size: var(--text-md);
+}
+.calculator h1 {
+  font-size: clamp(1.9rem, 1.2rem + 2.6vw, 3.4rem);
+}
+.calculator .lead {
+  font-size: var(--text-lg);
+}
+.sums {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  align-items: start;
+  gap: var(--space-xl) var(--space-2xl);
+}
+.sums form {
+  display: grid;
+  gap: var(--space-lg);
+}
+.sums .callout {
+  gap: var(--space-sm);
+  margin: 0;
+}
+.amount {
+  position: relative;
+}
+.amount span {
+  position: absolute;
+  inset: 0 auto 0 var(--space-sm);
+  display: grid;
+  place-items: center;
+  color: var(--color-muted);
+  pointer-events: none;
+}
+.amount input {
+  min-height: 44px;
+  padding-left: var(--space-lg);
+  font-variant-numeric: tabular-nums;
+}
+.amount input[aria-invalid="true"] {
+  border-color: var(--color-error);
+}
+.hint {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+.problem {
+  font-size: var(--text-sm);
+  color: var(--color-error);
+}
+
 /* Open terms of the 69-B list */
 .deadlines {
   margin-bottom: var(--space-xl);
@@ -784,7 +842,7 @@ progress::-moz-progress-bar {
 /* iOS zooms into any field with smaller text, tablets included. */
 @media (pointer: coarse) {
   select,
-  input[type="search"] {
+  input:is([type="search"], [type="text"]) {
     font-size: var(--text-md);
   }
 }
@@ -831,6 +889,7 @@ progress::-moz-progress-bar {
 }
 @media (max-width: 72rem) {
   .split,
+  .sums,
   .slot {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -952,7 +1011,7 @@ progress::-moz-progress-bar {
     font-size: var(--text-md);
   }
   select,
-  input[type="search"],
+  input:is([type="search"], [type="text"]),
   .segments label > span,
   .btn {
     min-height: 44px;
