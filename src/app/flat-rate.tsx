@@ -9,6 +9,7 @@ const range = ({ low, high }: Range) => (pesos(low) === pesos(high) ? pesos(low)
 const percent = (fraction: number) => `${(fraction * 100).toFixed(1).replace(/\.0$/, "")} %`;
 
 const DOUBT: Record<Doubt, string> = {
+  partial: "Es preliminar: no hay movimientos en los 12 meses. La decisión es por todo el año, así que suelta las facturas que falten.",
   noBase: "Algunas facturas no dicen sobre qué monto se calculó su IVA.",
   border: "Cobras IVA a una tasa menor al 16 %, y no sé si ese estímulo se puede combinar con el 7 %.",
   zeroRate: "Vendes a tasa 0 %, y la ley no aclara si esas ventas también pagan el 7 %.",
@@ -79,9 +80,11 @@ export function FlatRatePanel({ flatRate }: { flatRate: FlatRate }) {
         </ul>
       )}
       <p className="fine">
-        Si la eliges, no puedes cambiarla durante el año. El aviso al SAT se presenta dentro de los 30 días siguientes a tu primer cobro. El
-        IVA de equipo o inversiones que compres tampoco se acredita. Es una estimación con lo que ya pasó: decídelo con tu contador. (Ley de
-        Ingresos {FLAT_RATE_YEAR}, artículo 25, fracción XVIII; LISR 28, fracción XV)
+        Si la eliges, no puedes cambiarla durante el año. Se elige respondiendo «SI» a la pregunta del IVA al 7 % en tu declaración de ISR
+        de RESICO. La ley también pide un aviso dentro de los 30 días siguientes a tu primer cobro, y las reglas no dicen si esa respuesta
+        lo sustituye: confírmalo. El IVA de equipo o inversiones que compres tampoco se acredita. Es una estimación con lo que ya pasó:
+        decídelo con tu contador. (Ley de Ingresos {FLAT_RATE_YEAR}, artículo 25, fracción XVIII; RMF 2027, reglas 3.13.38 y 3.13.39; LISR
+        28, fracción XV)
       </p>
     </section>
   );

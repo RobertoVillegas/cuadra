@@ -3,7 +3,8 @@ import { vatDue, vatDueWithoutRisk } from "./vat.ts";
 import type { VatMonth } from "./vat.ts";
 
 // During 2027, whoever is in RESICO may pay 7% of what they collect instead of the usual VAT. They still subtract what
-// was withheld from them, but can't credit the VAT of their expenses (Ley de Ingresos 2027, article 25-XVIII).
+// was withheld from them, but can't credit the VAT of their expenses (Ley de Ingresos 2027, article 25-XVIII; RMF 2027, rules 3.13.38
+// and 3.13.39).
 
 export const FLAT_RATE_YEAR = "2027";
 const FLAT_RATE = 0.07;
@@ -34,7 +35,7 @@ export function flatDue({ base, zeroBase, heldFromMe }: VatMonth): Range {
 }
 
 /** What keeps the comparison from being exact. */
-export type Doubt = "risk" | "zeroRate" | "withheld" | "border" | "noBase";
+export type Doubt = "partial" | "risk" | "zeroRate" | "withheld" | "border" | "noBase";
 
 export type FlatRate = {
   /** "2026-01" and "2026-12". */
@@ -70,6 +71,7 @@ function doubtsOf(months: Array<VatMonth>): Array<Doubt> {
   const base = months.reduce((sum, month) => sum + month.base, 0);
   const charged = months.reduce((sum, month) => sum + month.charged, 0);
   const doubts: Array<[Doubt, boolean]> = [
+    ["partial", months.length < MONTHS_COMPARED],
     ["noBase", months.some((month) => month.charged > 0 && month.base <= 0)],
     ["border", base > 0 && charged < base * USUAL_RATE * 0.97],
     ["zeroRate", months.some(({ zeroBase }) => zeroBase > 0)],
