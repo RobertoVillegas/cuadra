@@ -173,6 +173,56 @@ test("the calculator answers with three figures and sends none", async ({ page }
   check();
 });
 
+test("each question of the calculator explains itself", async ({ page }) => {
+  const check = watch(page);
+  await page.goto("/iva-7/");
+  const title = page.getByRole("heading", { level: 1 });
+  const button = page.getByRole("button", { name: "Ayuda sobre retenciones" });
+  const tip = page.locator("#withheld-help");
+  await expect(tip).toBeHidden();
+
+  // With the pointer it comes and goes, and can be read without leaving.
+  await button.hover();
+  await expect(tip).toContainText("Escribe 10,408.33");
+  await expect(tip).toBeVisible();
+  await tip.hover();
+  await page.waitForTimeout(300);
+  await expect(tip).toBeVisible();
+  await title.hover();
+  await expect(tip).toBeHidden();
+
+  // A click keeps it open until the next one.
+  await button.click();
+  await title.hover();
+  await page.waitForTimeout(300);
+  await expect(tip).toBeVisible();
+  await button.click();
+  await expect(tip).toBeHidden();
+  await title.hover();
+
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(tip).toBeHidden();
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+
+  // Each way of answering has its own examples, and none leaves a small screen.
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const mode of ["Lo que me depositan", "Montos sin IVA"]) {
+    await page.getByRole("radio", { name: mode }).check();
+    for (const name of ["Ayuda sobre retenciones", "Ayuda sobre quien no retiene", "Ayuda sobre gastos"]) {
+      await page.getByRole("button", { name }).click();
+      const shown = page.locator(".tip:popover-open");
+      await expect(shown).toHaveCount(1);
+      await expect(shown).toContainText("Ejemplo:");
+      await expect(shown).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("Escape");
+    }
+  }
+  check();
+});
+
 test("the calculator fits a phone, and goes away with the option", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await page.clock.setFixedTime(new Date(2027, 0, 10, 12));

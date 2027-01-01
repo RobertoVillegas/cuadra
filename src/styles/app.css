@@ -584,6 +584,65 @@ progress::-moz-progress-bar {
   gap: var(--space-sm);
   margin: 0;
 }
+.asked {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+.help {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--color-ink);
+  border-radius: 50%;
+  background: var(--color-plate);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+/* A finger needs 44px. Not downwards, where the field is. */
+.help::before {
+  content: "";
+  position: absolute;
+  inset: -16px -10px -4px;
+}
+.help[aria-expanded="true"] {
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+@media (hover: hover) {
+  .help:hover {
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+}
+/* Above its button, or below when there's no room. Browsers without anchors show it in the middle of the screen. */
+.tip {
+  width: min(22rem, 100vw - 2 * var(--space-md));
+  padding: var(--space-md);
+  border: var(--rule-bar) solid var(--color-ink);
+  background: var(--color-plate);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+}
+.tip p + p {
+  margin-top: var(--space-xs);
+}
+@supports (position-area: top) {
+  .tip {
+    inset: auto;
+    margin: var(--space-xs) 0;
+    position-area: top span-left;
+    position-try-fallbacks: flip-block;
+  }
+}
 .amount {
   position: relative;
 }
