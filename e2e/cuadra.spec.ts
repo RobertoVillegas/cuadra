@@ -216,6 +216,7 @@ test("each question of the calculator explains itself", async ({ page }) => {
       const shown = page.locator(".tip:popover-open");
       await expect(shown).toHaveCount(1);
       await expect(shown).toContainText("Ejemplo:");
+      await expect(shown).toContainText(name === "Ayuda sobre gastos" ? "gasolina" : "Escribe");
       await expect(shown).toBeInViewport({ ratio: 1 });
       await page.keyboard.press("Escape");
     }
