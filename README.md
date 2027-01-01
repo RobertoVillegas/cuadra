@@ -133,7 +133,7 @@ bun run dev        # http://127.0.0.1:3220
 bun run verify     # formato, lint, tipos, pruebas, build y navegador
 bun run engine     # prueba y compila el motor en Docker
 bun run blacklist  # baja la lista 69-B vigente
-bun run og         # dibuja la imagen para compartir la calculadora
+bun run og         # dibuja las imágenes para compartir el sitio
 ```
 
 | Ruta             | Qué es                                                   |

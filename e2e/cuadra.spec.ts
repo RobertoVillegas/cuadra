@@ -224,19 +224,21 @@ test("each question of the calculator explains itself", async ({ page }) => {
   check();
 });
 
-test("the calculator has an image to be shared with", async ({ page }) => {
-  await page.goto("/iva-7/");
-  const url = await page.locator('meta[property="og:image"]').getAttribute("content");
-  const size = await page.evaluate(
-    async (path) => {
-      const image = new Image();
-      image.src = path;
-      await image.decode();
-      return [image.naturalWidth, image.naturalHeight];
-    },
-    new URL(url ?? "").pathname,
-  );
-  expect(size).toEqual([1200, 630]);
+test("each page has its own image to be shared with", async ({ page }) => {
+  for (const [path, image] of [
+    ["/", "/og/portada.png"],
+    ["/iva-7/", "/og/iva-7.png"],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", `https://cuadra.robertovillegas.com${image}`);
+    const size = await page.evaluate(async (src) => {
+      const found = new Image();
+      found.src = src;
+      await found.decode();
+      return [found.naturalWidth, found.naturalHeight];
+    }, image);
+    expect(size).toEqual([1200, 630]);
+  }
 });
 
 test("the calculator fits a phone, and goes away with the option", async ({ page }) => {
