@@ -1,14 +1,15 @@
 import { chromium } from "@playwright/test";
 
-// Draws the image shown when the calculator is shared. Run it after changing scripts/og/iva-7.html.
-const source = new URL("og/iva-7.html", import.meta.url);
-const output = new URL("../public/og/iva-7.png", import.meta.url);
+// Draws the image shown when each page is shared. Run it after changing anything in scripts/og.
+const IMAGES = ["portada", "iva-7"];
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
-await page.goto(source.href);
-await page.evaluate(async () => {
-  await document.fonts.ready;
-});
-await page.screenshot({ path: output.pathname });
+for (const name of IMAGES) {
+  await page.goto(new URL(`og/${name}.html`, import.meta.url).href);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  await page.screenshot({ path: new URL(`../public/og/${name}.png`, import.meta.url).pathname });
+}
 await browser.close();
